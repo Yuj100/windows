@@ -408,6 +408,23 @@ public sealed class HostServiceTests : IDisposable
         Assert.Equal(0, wsl.Count("--terminate"));
     }
 
+    /// <summary>For us it is off, and somebody started it from outside.</summary>
+    [Fact]
+    public async Task AStoppedOneThatMovesIsNotPoweredOff()
+    {
+        await Install();
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        (wsl.Up, wsl.Moving) = (true, true);
+        await service.KeepUp();
+        Assert.Equal((HostPhase.Running, HostAsk.Moving, true), (service.Status.Phase, service.Status.Detail, service.Status.Moving));
+        Assert.Equal((1, true, true), (wsl.Count("inside power off"), wsl.Up, pc.Awake));
+        // The person wanted it off, and there is nothing in the way any more.
+        wsl.Moving = false;
+        await service.KeepUp();
+        Assert.Equal((HostPhase.Stopped, 2, false), (service.Status.Phase, wsl.Count("inside power off"), pc.Awake));
+    }
+
     [Fact]
     public async Task OnceMovedItIsAServerAndIsNotDeletedAsAnInstallation()
     {

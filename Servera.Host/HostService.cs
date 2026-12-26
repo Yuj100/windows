@@ -181,7 +181,7 @@ public sealed partial class HostService
         var look = await Settle();
         bool moving, joined, unsettled;
         // It is not off, whatever the last step made of it.
-        lock (gate) (moving, joined, unsettled) = (HostMove.Holds(moveSeen, HostPhase.Running, pc.Now), status.Joined, moveSeen != null);
+        lock (gate) (moving, joined, unsettled) = (MovingIfUp, status.Joined, moveSeen != null);
         return ask.Refusal(look, moving, joined, unsettled) ?? go();
     }
 
@@ -286,7 +286,12 @@ public sealed partial class HostService
     {
         await Settle();
         bool moving;
-        lock (gate) moving = Moving;
+        lock (gate)
+        {
+            // Somebody started it from outside: it was off for us, and yet it may be moving.
+            moving = MovingIfUp;
+            if (moving) status = status with { Moving = true };
+        }
         await Claimed(async () =>
         {
             if (moving) Set(HostPhase.Running, HostAsk.Moving); else await Stop();
@@ -348,6 +353,9 @@ public sealed partial class HostService
 
     /// <summary>Whether a move is under way by the last look. Under <see cref="gate"/>.</summary>
     private bool Moving => HostMove.Holds(moveSeen, status.Phase, pc.Now);
+
+    /// <summary>The same of a Linux that runs, whatever the last step made of it.</summary>
+    private bool MovingIfUp => HostMove.Holds(moveSeen, HostPhase.Running, pc.Now);
 
     /// <summary>
     /// Looks into the Linux and becomes what it says: once Servera has moved, a server of the installation. The state is written
