@@ -248,8 +248,13 @@ public class PipeTests
         await using var pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, other);
         var listening = Task.Run(async () =>
         {
-            await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken);
-            asked = await pipe.ReadAsync(new byte[1], TestContext.Current.CancellationToken) > 0;
+            // Gone again before this one waited, or before it read: then nothing was asked either.
+            try
+            {
+                await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+                asked = await pipe.ReadAsync(new byte[1], TestContext.Current.CancellationToken) > 0;
+            }
+            catch (IOException) { }
         }, TestContext.Current.CancellationToken);
         Assert.Null(await HostPipe.Ask(name, new() { Call = HostCall.Status }, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         await listening;
