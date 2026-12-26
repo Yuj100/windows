@@ -16,6 +16,7 @@ public sealed partial class HostService
     private const string NoServer = "This PC is not a server";
     private const string Serving = "Serving";
     private const string Stopped = "Stopped: its services are down until it starts again";
+    private const string Gone = "The Linux Servera was in is not on this PC any more.";
     private const string WslHangs = "WSL does not answer any more. Restart Windows, and Servera starts again after you sign in.";
     private static readonly Version OldestWsl = new(2, 7, 3);
     private static readonly TimeSpan Short = TimeSpan.FromSeconds(30);
@@ -53,7 +54,7 @@ public sealed partial class HostService
         (HostPhase, string)? now = status.Phase switch
         {
             HostPhase.Creating or HostPhase.Starting or HostPhase.Installing when status is { Mode: HostMode.Installation, Installed: false } => (HostPhase.Installing, status.Detail),
-            HostPhase.Starting or HostPhase.Stopping or HostPhase.Installing => (HostPhase.Stopped, status.Detail),
+            HostPhase.Starting or HostPhase.Stopping or HostPhase.Installing => (HostPhase.Stopped, Stopped),
             HostPhase.Creating or HostPhase.Joining => (HostPhase.Failed, "Setting up was interrupted"),
             HostPhase.Removing => (HostPhase.Failed, "Removing was interrupted"),
             _ => null,
@@ -62,7 +63,7 @@ public sealed partial class HostService
         if (now is var (phase, detail)) status = status with { Phase = phase, Detail = detail };
         resume = status.Phase == HostPhase.Installing;
         // It was gone, and only the last word is missing.
-        if (kept?.Status?.Phase == HostPhase.Removing && wsl.FolderOf(place.Name) == null) Forget();
+        if (kept?.Status?.Phase == HostPhase.Removing && !IsOurs) Forget();
     }
 
     // What the app asks
@@ -235,6 +236,8 @@ public sealed partial class HostService
         {
             if (Due() is not var (on, phase)) return;
             if (phase == HostPhase.Installing) { await Claimed(RunInstall); return; }
+            // Somebody's wsl --unregister, and perhaps another Linux by that name since.
+            if (!IsOurs) { await Claimed(() => throw new HostProblem(Gone)); return; }
             var running = await Running();
             await ((on, running) switch
             {
@@ -323,7 +326,7 @@ public sealed partial class HostService
         silent = 0;
         await Claimed(async () =>
         {
-            if (!(await wsl.Run(["--terminate", place.Name], TimeSpan.FromMinutes(1))).Ok) throw new HostProblem(WslHangs);
+            if (!await Terminate()) throw new HostProblem(WslHangs);
             await Start();
         });
     }
@@ -515,7 +518,7 @@ public sealed partial class HostService
     private async Task Start()
     {
         Set(HostPhase.Starting, "Starting Linux");
-        if (!IsOurs) throw new HostProblem("The Linux Servera was in is not on this PC any more.");
+        if (!IsOurs) throw new HostProblem(Gone);
         // Another program may have taken a port while Linux was off.
         if (await Running() == false && Status.Mode == HostMode.Installation) CheckPorts();
         await StartLinux();
@@ -535,7 +538,7 @@ public sealed partial class HostService
 
     private void Hold()
     {
-        if (held is { Alive: true }) return;
+        if (held is { Alive: true } || !IsOurs) return;
         held?.Dispose();
         held = wsl.Hold(place.Name);
     }
@@ -582,11 +585,13 @@ public sealed partial class HostService
         {
             await Inside(LinuxScripts.PowerOff, TimeSpan.FromMinutes(3));
             for (var turn = 0; turn < 60 && await Running() == true; turn++) await pc.Wait(TimeSpan.FromSeconds(2));
-            if (await Running() != false && !(await wsl.Run(["--terminate", place.Name], TimeSpan.FromMinutes(1))).Ok) throw new HostProblem("Linux did not stop");
+            if (await Running() != false && !await Terminate()) throw new HostProblem("Linux did not stop");
         }
         held?.Dispose();
         held = null;
     }
+
+    private async Task<bool> Terminate() => !IsOurs || (await wsl.Run(["--terminate", place.Name], TimeSpan.FromMinutes(1))).Ok;
 
     /// <summary>Only ours, by Windows' own record; whether it may go is the caller's to know. <c>wsl --unregister</c> asks nothing.</summary>
     private async Task Unregister()
@@ -622,7 +627,7 @@ public sealed partial class HostService
     [GeneratedRegex(@"^linux-(closed\.tar\.gz|[0-9a-f]{12}\.wsl(\.part)?)$")]
     private static partial Regex Downloaded();
 
-    // WSL
+    // WSL. It knows a distribution by its name only, so everything here asks first whether that one is ours. Another is not there for us.
 
     private string NotOurs => $"This PC has another Linux called {place.Name}, which Servera Host did not make. It was left alone.";
 
@@ -631,6 +636,7 @@ public sealed partial class HostService
     /// <summary>Null when WSL does not say.</summary>
     private async Task<bool?> Running()
     {
+        if (!IsOurs) return false;
         var ran = await wsl.Run(["--list", "--running", "--quiet"], Short);
         // It also fails when nothing runs, in the person's language. An error of its own names where it is from.
         if (ran.Late || ran.Text.Contains("Wsl/", StringComparison.Ordinal) || ran.Last.Contains("Wsl/", StringComparison.Ordinal)) return null;
@@ -641,7 +647,7 @@ public sealed partial class HostService
     /// Runs a script as root. It is all read before it begins, so that nothing in it takes the rest of it for its own input. With
     /// <c>--exec</c>: after <c>--</c>, a shell of WSL's would fill in every <c>$</c> first.
     /// </summary>
-    private Task<Ran> Inside(string script, TimeSpan limit, Action<string>? line = null) =>
+    private Task<Ran> Inside(string script, TimeSpan limit, Action<string>? line = null) => !IsOurs ? Task.FromResult(new Ran(-1, "")) :
         wsl.Run(["-d", place.Name, "-u", "root", "--cd", "/", "--exec", "bash", "-c", "eval \"$(cat)\""], limit, script.ReplaceLineEndings("\n") + "\n", line);
 
     // The state

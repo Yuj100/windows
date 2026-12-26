@@ -130,6 +130,65 @@ public sealed class HostServiceTests : IDisposable
         Assert.NotNull(wsl.Folder);
     }
 
+    /// <summary>Ours was deleted with <c>wsl --unregister</c>, and the person made one by the guide since.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnotherLinuxInThePlaceOfOursIsLeftAlone(bool stopped)
+    {
+        await Install();
+        if (stopped)
+        {
+            await Ask(HostCall.SetRunning, on: false);
+            await Done();
+        }
+        (wsl.Folder, wsl.Up) = (Path.Combine(folder, "somewhere else"), true);
+        var holds = wsl.Holds;
+        wsl.Asked.Clear();
+        // Also before the next look: the keys of that one are not given either.
+        HostCall[] calls = [HostCall.Look, HostCall.SetupToken, HostCall.RecoveryFile];
+        foreach (var call in calls) Assert.NotNull(await Ask(call));
+        for (var i = 0; i < 3; i++)
+        {
+            await service.KeepUp();
+            Assert.Equal((HostPhase.Failed, "The Linux Servera was in is not on this PC any more."), (service.Status.Phase, service.Status.Detail));
+            pc.Now += TimeSpan.FromHours(1);
+            service = Helper();
+        }
+        foreach (var call in calls) Assert.NotNull(await Ask(call));
+        foreach (var on in new[] { false, true })
+        {
+            await Ask(HostCall.SetRunning, on);
+            await Done();
+        }
+        Assert.Null(await Ask(HostCall.RemoveInstallation));
+        Assert.Equal(HostPhase.None, (await Done()).Phase);
+        Assert.Empty(wsl.Asked);
+        Assert.Equal((true, holds), (wsl.Up, wsl.Holds));
+    }
+
+    /// <summary>The same in the middle of a step, which would hold it open, or end one that hangs.</summary>
+    [Theory]
+    [InlineData(true, "inside power off")]
+    [InlineData(false, "inside look")]
+    [InlineData(false, "--list --running --quiet")]
+    public async Task OneThatTakesThePlaceOfOursMeanwhileIsLeftAlone(bool stop, string during)
+    {
+        await Install();
+        wsl.LinuxHangs = true;
+        if (during.StartsWith("--list", StringComparison.Ordinal)) service = Helper(); // which holds none yet
+        var holds = wsl.Holds;
+        if (during == "inside look") for (var i = 0; i < 2; i++) await service.KeepUp();
+        wsl.Before = what => { if (what == during) wsl.Folder = Path.Combine(folder, "somewhere else"); };
+        if (stop)
+        {
+            await Ask(HostCall.SetRunning, on: false);
+            await Done();
+        }
+        else await service.KeepUp();
+        Assert.Equal((during, 0, true, holds), (wsl.Asked[^1], wsl.Count("--terminate"), wsl.Up, wsl.Holds));
+    }
+
     [Fact]
     public async Task AnInstallThatFailedSaysWhyAndGoesOnFromThere()
     {
@@ -405,12 +464,15 @@ public sealed class HostServiceTests : IDisposable
         service = Helper();
         await service.KeepUp();
         Assert.Equal((HostPhase.Failed, "Removing was interrupted", 1), (service.Status.Phase, service.Status.Detail, wsl.Holds));
-        // Only the last word was missing.
-        Cut();
-        wsl.Folder = null;
-        service = Helper();
-        Assert.Equal(HostPhase.None, service.Status.Phase);
-        Assert.False(File.Exists(place.Mark));
+        // Only the last word was missing, whoever has the name now.
+        foreach (var other in new[] { null, Path.Combine(folder, "somewhere else") })
+        {
+            Cut();
+            wsl.Folder = other;
+            service = Helper();
+            Assert.Equal(HostPhase.None, service.Status.Phase);
+            Assert.False(File.Exists(place.Mark));
+        }
     }
 
     /// <summary>Everything the tests do is in this list. <c>--shutdown</c> would stop the person's other distributions.</summary>

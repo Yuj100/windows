@@ -49,7 +49,8 @@ running in it.
 ## What follows from that
 
 - **Never go by the name.** The guide for doing it by hand calls that distribution `Servera` too, and its task as well. Ours is the
-  one whose disk is in our folder, by Windows' own record. The helper refuses any other of that name, and leaves it alone.
+  one whose disk is in our folder, by Windows' own record. The helper refuses any other of that name, and leaves it alone. It looks
+  before every call and not only at the start: a person may delete ours with `wsl --unregister` and make one by the guide after.
 - **Hold it open.** A hidden `wsl.exe -d Servera --exec sleep infinity` that the helper keeps running holds this one
   distribution up. The setting `instanceIdleTimeout` would do it for all of the person's distributions: do not touch
   `.wslconfig` without asking.
