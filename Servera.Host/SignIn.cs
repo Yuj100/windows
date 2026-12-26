@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
+using Servera.Core.Host;
 
 namespace Servera.Host;
 
@@ -15,12 +15,16 @@ public static class SignIn
     /// What the Task Scheduler is told. Of its defaults, these would end or slow down a server: three days at most, not on
     /// battery, and a low priority, which everything the task starts gets too. Its restart after a failure is for tasks that do
     /// not start, not for a program that ended (tried): so it starts every minute, which does nothing while the helper runs.
+    /// The person may change and delete it, or one made in a terminal opened as administrator would stay for ever.
     /// </summary>
+    /// <param name="user">The SID.</param>
     public static string Task(string program, string arguments, string user)
     {
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         return new XDocument(new XElement(ns + "Task", new XAttribute("version", "1.2"),
-            new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", "Keeps Servera running on this PC")),
+            new XElement(ns + "RegistrationInfo",
+                new XElement(ns + "Description", "Keeps Servera running on this PC"),
+                new XElement(ns + "SecurityDescriptor", $"D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;{user})")),
             new XElement(ns + "Triggers",
                 new XElement(ns + "LogonTrigger", new XElement(ns + "UserId", user)),
                 new XElement(ns + "TimeTrigger", new XElement(ns + "Repetition", new XElement(ns + "Interval", "PT1M")), new XElement(ns + "StartBoundary", "2026-01-01T00:00:00"))),
@@ -42,8 +46,7 @@ public static class SignIn
         var file = Path.GetTempFileName();
         try
         {
-            using var user = WindowsIdentity.GetCurrent();
-            File.WriteAllText(file, Task(program, arguments, user.Name), Encoding.Unicode);
+            File.WriteAllText(file, Task(program, arguments, HostPipe.User.Value), Encoding.Unicode);
             return Run("/Create", "/F", "/TN", name, "/XML", file);
         }
         finally { File.Delete(file); }

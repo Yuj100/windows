@@ -97,6 +97,8 @@ for its programs or closes them.
   people to such a terminal, and it has to hear the helper of the task.
 - **Every user of the PC may have one.** The names of the pipe and of the task end with the user's SID: all users share one list
   of each, and `PC\anna` and `DOMAIN\anna` would be the same.
+  Tried: a task that was made in a terminal opened as administrator could not be deleted by its own user, so it says itself that
+  they may.
 
 On the Mac it is `Host/` in [servera-build/ios](https://github.com/servera-build/ios), and
 [mac.md](https://github.com/servera-build/ios/blob/main/docs/mac.md#a-whole-installation-on-this-mac) explains it. Two files

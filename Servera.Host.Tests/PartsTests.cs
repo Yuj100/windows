@@ -171,12 +171,14 @@ public class PlaceTests
     [Fact]
     public void TheTaskKeepsAServerRunning()
     {
-        var task = XDocument.Parse(SignIn.Task(@"C:\Users\a & b\ServeraHost.exe", "serve", @"PC\a & b")).Descendants().Where(e => !e.HasElements).ToLookup(e => e.Name.LocalName, e => e.Value);
+        var task = XDocument.Parse(SignIn.Task(@"C:\Users\a & b\ServeraHost.exe", "serve", "S-1-5-21-1-2-3-1001")).Descendants().Where(e => !e.HasElements).ToLookup(e => e.Name.LocalName, e => e.Value);
         Assert.Equal((@"C:\Users\a & b\ServeraHost.exe", "serve"), (task["Command"].Single(), task["Arguments"].Single()));
         Assert.Equal(("PT0S", "false", "false", "IgnoreNew", "LeastPrivilege"), (task["ExecutionTimeLimit"].Single(), task["DisallowStartIfOnBatteries"].Single(), task["StopIfGoingOnBatteries"].Single(), task["MultipleInstancesPolicy"].Single(), task["RunLevel"].Single()));
         // It is back a minute after it ended, whatever ended it.
         Assert.Equal("PT1M", task["Interval"].Single());
-        Assert.All(task["UserId"], user => Assert.Equal(@"PC\a & b", user));
+        Assert.All(task["UserId"], user => Assert.Equal("S-1-5-21-1-2-3-1001", user));
+        // Made by an administrator, it is still the person's own to delete.
+        Assert.EndsWith("(A;;FA;;;S-1-5-21-1-2-3-1001)", task["SecurityDescriptor"].Single(), StringComparison.Ordinal);
     }
 }
 
