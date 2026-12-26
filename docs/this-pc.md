@@ -92,7 +92,11 @@ for its programs or closes them.
 - **Uninstalling the app** leaves the server and its data. The helper has its own entry in Windows' list of installed apps,
   which leads to the typed **Remove**.
 - **Talking to the app.** A named pipe for the current user only. The Mac also checks the app's signature. That would add
-  nothing here: every program of this user can run `wsl -d Servera -u root` anyway.
+  nothing here: every program of this user can run `wsl -d Servera -u root` anyway. The pipe belongs to the user, and not to the
+  group of the administrators as .NET's `CurrentUserOnly` has it in a terminal opened as administrator: installing WSL sends
+  people to such a terminal, and it has to hear the helper of the task.
+- **Every user of the PC may have one.** The names of the pipe and of the task end with the user's SID: all users share one list
+  of each, and `PC\anna` and `DOMAIN\anna` would be the same.
 
 On the Mac it is `Host/` in [servera-build/ios](https://github.com/servera-build/ios), and
 [mac.md](https://github.com/servera-build/ios/blob/main/docs/mac.md#a-whole-installation-on-this-mac) explains it. Two files

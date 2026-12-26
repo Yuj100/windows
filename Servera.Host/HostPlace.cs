@@ -7,8 +7,11 @@ namespace Servera.Host;
 /// <param name="Name">The distribution's name in WSL.</param>
 public sealed partial record HostPlace(string Name, string Folder)
 {
-    /// <summary>Its own name also for the task: the guide for doing it by hand calls the distribution and its task Servera.</summary>
-    public string Task => Name + " Host";
+    /// <summary>
+    /// Its own name also for the task: the guide for doing it by hand calls the distribution and its task Servera. And the user's:
+    /// all users of a PC share one list of tasks.
+    /// </summary>
+    public string Task => $"{Name} Host {HostPipe.User}";
     public string Pipe => HostPipe.Name(Name);
     public string State => Path.Combine(Folder, "state.json");
     /// <summary>The distribution's disk, and the mark beside it.</summary>

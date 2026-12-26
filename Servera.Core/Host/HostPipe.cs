@@ -1,4 +1,7 @@
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -9,13 +12,27 @@ namespace Servera.Core.Host;
 /// How the app and the terminal reach the helper: a named pipe that only this Windows user can open. One line of JSON asks,
 /// one answers (<see cref="HostRequest"/>, <see cref="HostReply"/>).
 /// </summary>
+/// <remarks>
+/// Not with <see cref="PipeOptions.CurrentUserOnly"/>: that goes by the owner of what a program makes, which is the group of the
+/// administrators in a terminal opened as one, and the two kinds of terminal would not hear each other.
+/// </remarks>
+[SupportedOSPlatform("windows")]
 public static class HostPipe
 {
     private const int Longest = 1 << 20;
-    private const PipeOptions Mine = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+
+    /// <summary>This Windows user, as administrator or not. By the SID: <c>PC\anna</c> and <c>DOMAIN\anna</c> share a name.</summary>
+    public static SecurityIdentifier User
+    {
+        get
+        {
+            using var now = WindowsIdentity.GetCurrent();
+            return now.User!;
+        }
+    }
 
     /// <summary>Every user of the PC may have a helper.</summary>
-    public static string Name(string distribution = "Servera") => $"build.servera.host.{distribution}.{Environment.UserName}";
+    public static string Name(string distribution = "Servera") => $"build.servera.host.{distribution}.{User}";
 
     /// <summary>Null when no helper runs, or it did not answer in time.</summary>
     public static async Task<HostReply?> Ask(string name, HostRequest request, TimeSpan limit, CancellationToken cancel = default)
@@ -24,8 +41,11 @@ public static class HostPipe
         late.CancelAfter(limit);
         try
         {
-            await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, Mine);
+            // Anonymous: who answers cannot act in the name of who asks, who may be an administrator.
+            await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
             await pipe.ConnectAsync(TimeSpan.FromSeconds(2), late.Token);
+            // Another user of the PC may have taken the name.
+            if (!User.Equals(pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)))) return null;
             await Write(pipe, request, HostJson.Default.HostRequest, late.Token);
             return await Read(pipe, HostJson.Default.HostReply, late.Token);
         }
@@ -35,10 +55,14 @@ public static class HostPipe
     /// <summary>Answers until <paramref name="stop"/>. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when another helper has the name.</summary>
     public static async Task Serve(string name, Func<HostRequest, Task<HostReply>> answer, CancellationToken stop)
     {
+        var mine = new PipeSecurity();
+        mine.SetOwner(User);
+        mine.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        mine.AddAccessRule(new(User, PipeAccessRights.FullControl, AccessControlType.Allow));
         var first = PipeOptions.FirstPipeInstance;
         while (!stop.IsCancellationRequested)
         {
-            var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Mine | first);
+            var pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | first, 0, 0, mine);
             first = PipeOptions.None;
             try { await pipe.WaitForConnectionAsync(stop); }
             catch (Exception e) when (e is IOException or OperationCanceledException) { await pipe.DisposeAsync(); continue; }

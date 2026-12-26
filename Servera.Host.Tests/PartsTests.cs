@@ -3,7 +3,10 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.IO.Pipes;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
 using Servera.Core.Host;
@@ -132,7 +135,11 @@ public class PlaceTests
     {
         var place = HostPlace.Of();
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Assert.Equal((Path.Combine(home, ".servera"), "Servera Host"), (place.Folder, place.Task));
+        Assert.Equal(Path.Combine(home, ".servera"), place.Folder);
+        // All users of the PC share the names of tasks and pipes, and two of them may have the same name.
+        var user = WindowsIdentity.GetCurrent().User!.Value;
+        Assert.StartsWith("S-1-", user, StringComparison.Ordinal);
+        Assert.Equal(("Servera Host " + user, "build.servera.host.Servera." + user), (place.Task, place.Pipe));
         Assert.True(place.Holds(Path.Combine(home, ".servera", "linux")));
         Assert.True(place.Holds(@"\\?\" + Path.Combine(home, ".SERVERA", "Linux") + "\\"));
         foreach (var other in new[] { null, "", home, Path.Combine(home, ".servera"), Path.Combine(home, ".servera", "linux2"), Path.Combine(home, ".servera-test", "linux") })
@@ -194,6 +201,46 @@ public class PcTests
 public class PipeTests
 {
     private static string Name => $"servera-test-{Guid.NewGuid():N}";
+
+    /// <summary>It is the user's own and nobody else's, also where what a program makes belongs to the group of the administrators.</summary>
+    [Fact]
+    public async Task OnlyThisUserMayOpenIt()
+    {
+        var name = Name;
+        using var stop = new CancellationTokenSource();
+        var serving = HostPipe.Serve(name, _ => Task.FromResult(new HostReply()), stop.Token);
+        await using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await pipe.ConnectAsync(2000, TestContext.Current.CancellationToken);
+            var (user, rights) = (WindowsIdentity.GetCurrent().User, pipe.GetAccessControl());
+            Assert.Equal(user, rights.GetOwner(typeof(SecurityIdentifier)));
+            var rule = Assert.Single(rights.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>());
+            Assert.Equal((user, AccessControlType.Allow), (rule.IdentityReference, rule.AccessControlType));
+        }
+        stop.Cancel();
+        await serving;
+    }
+
+    /// <summary>Only an administrator can make one that belongs to somebody else, as CI is.</summary>
+    [Fact]
+    public async Task ThePipeOfSomebodyElseIsNotAsked()
+    {
+        using var now = WindowsIdentity.GetCurrent();
+        Assert.SkipUnless(new WindowsPrincipal(now).IsInRole(WindowsBuiltInRole.Administrator), "needs an administrator");
+        var (name, asked) = (Name, false);
+        var other = new PipeSecurity();
+        other.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        other.AddAccessRule(new(now.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
+        await using var pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, other);
+        var listening = Task.Run(async () =>
+        {
+            await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+            asked = await pipe.ReadAsync(new byte[1], TestContext.Current.CancellationToken) > 0;
+        }, TestContext.Current.CancellationToken);
+        Assert.Null(await HostPipe.Ask(name, new() { Call = HostCall.Status }, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        await listening;
+        Assert.False(asked);
+    }
 
     [Fact]
     public async Task ManyMayAskAndOneAnswers()
