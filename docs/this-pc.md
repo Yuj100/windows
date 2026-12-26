@@ -216,7 +216,8 @@ The slice was tried with one container so far. The dashboard shows such a limit 
 - **Every call of `wsl.exe` has a time limit.** One that hangs is not yet a server that hangs: while `/healthz` still answers,
   Linux is left alone, and the app only says that WSL does not answer. If it does not: `wsl --terminate Servera`, which is like
   pulling the plug, and start again. If that does not help, the app says that Windows has to restart.
-- **Awake.** As on the Mac, it keeps the PC from sleeping by itself, unless the person turns that off. On a laptop on battery
+- **Awake.** As on the Mac, it keeps the PC from sleeping by itself, unless the person turns that off. Here also while it is being
+  set up: a setup that falls asleep may break off, and one that failed waits for the person. On a laptop on battery
   Windows [ends that by itself](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powersetrequest) after a while.
 - **Stop** is `systemctl poweroff` inside, about 20 seconds, so that databases close properly. Docker goes first, and then the
   bridges of its networks and their rules: they would stay in the network that all distributions share. Tried: every Servera gives

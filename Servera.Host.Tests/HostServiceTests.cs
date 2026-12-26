@@ -190,6 +190,22 @@ public sealed class HostServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ThePcStaysAwakeWhileItIsSetUp()
+    {
+        var awake = new Dictionary<string, bool>();
+        wsl.Before = what => awake[what.Split(" --from")[0]] = pc.Awake;
+        await Install();
+        Assert.All(new[] { "--version", "--install", "inside started", "inside install" }, step => Assert.True(awake[step], step));
+        await Ask(HostCall.RemoveInstallation);
+        await Done();
+        awake.Clear();
+        (wsl.HasServera, wsl.HasEnv) = (false, false);
+        await service.Answer(Setup with { Install = Setup.Install! with { KeepAwake = false } });
+        await Done();
+        Assert.All(new[] { "--version", "--install", "inside started", "inside install" }, step => Assert.False(awake[step], step));
+    }
+
+    [Fact]
     public async Task AnInstallThatFailedSaysWhyAndGoesOnFromThere()
     {
         wsl.Installs = false;

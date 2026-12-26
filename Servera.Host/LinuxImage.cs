@@ -31,18 +31,25 @@ public sealed class LinuxImage(HttpClient http, Func<TimeSpan, Task> wait) : ILi
         var (url, digest) = Find(await Tries(() => http.GetStringAsync(List, Soon())), RuntimeInformation.OSArchitecture);
         // A name of its own for each file, so that what is left of one is never continued with another.
         var file = Path.Combine(folder, $"linux-{digest[..12]}.wsl");
-        if (File.Exists(file)) return file;
+        // Not trusted for its name: the power may have gone before all of it was on the disk.
+        if (File.Exists(file) && await Digest(file) == digest) return file;
         var part = file + ".part";
         await Tries(async () => { await Download(url, part, progress); return true; });
-        string found;
-        await using (var read = File.OpenRead(part)) found = Convert.ToHexStringLower(await SHA256.HashDataAsync(read));
-        if (found != digest)
+        if (await Digest(part) != digest)
         {
             File.Delete(part);
             throw new HostProblem("Linux did not arrive whole, and is downloaded again.");
         }
-        File.Move(part, file);
+        File.Move(part, file, overwrite: true);
         return file;
+    }
+
+    /// <summary>Its SHA-256, once all of it is on the disk.</summary>
+    private static async Task<string> Digest(string path)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        file.Flush(flushToDisk: true);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(file));
     }
 
     public static (string Url, string Digest) Find(string list, Architecture architecture)

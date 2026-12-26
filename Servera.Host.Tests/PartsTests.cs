@@ -79,6 +79,18 @@ public sealed class LinuxImageTests : IDisposable
         Assert.Equal(Whole, File.ReadAllBytes(await Image(server).Get(folder, _ => { })));
     }
 
+    /// <summary>As the power leaves it when it goes at the wrong moment: the name is there, and not all that belongs in the file.</summary>
+    [Fact]
+    public async Task AFileThatIsThereAndBrokenIsDownloadedAgain()
+    {
+        var server = new Server(Whole, Convert.ToHexStringLower(SHA256.HashData(Whole)), cuts: 0);
+        var file = await Image(server).Get(folder, _ => { });
+        File.WriteAllBytes(file, [.. Whole[..100_000], .. new byte[200_000]]);
+        Assert.Equal(file, await Image(server).Get(folder, _ => { }));
+        Assert.Equal(Whole, File.ReadAllBytes(file));
+        Assert.Equal([file], Directory.EnumerateFiles(folder));
+    }
+
     [Fact]
     public async Task AFileThatIsNotTheOneInTheListIsNotKept()
     {

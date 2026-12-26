@@ -344,9 +344,7 @@ public sealed partial class HostService
 
     private void ApplyAwake()
     {
-        bool on;
-        lock (gate) on = HostMove.KeepsAwake(status, moveSeen, pc.Now);
-        pc.KeepAwake(on);
+        lock (gate) pc.KeepAwake(HostMove.KeepsAwake(status, moveSeen, pc.Now));
     }
 
     // The home may move (ADR 0115)
@@ -686,6 +684,7 @@ public sealed partial class HostService
         {
             status = status with { Phase = phase, Detail = detail, Log = phase == HostPhase.Failed ? status.Log : "" };
             Save();
+            ApplyAwake();
         }
     }
 

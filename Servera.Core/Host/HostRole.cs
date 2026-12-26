@@ -196,9 +196,9 @@ public static class HostMove
         phase is not (HostPhase.None or HostPhase.Stopped or HostPhase.Removing) && now - seen < TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// Whether the PC is kept from sleeping by itself: while it serves and the person wants it, and through a move whatever they
-    /// want. Asleep between the last copy and the first answer, nobody would have Servera.
+    /// Whether the PC is kept from sleeping by itself: while it serves or is being set up and the person wants it, and through a
+    /// move whatever they want. Asleep between the last copy and the first answer, nobody would have Servera.
     /// </summary>
     public static bool KeepsAwake(HostStatus status, DateTimeOffset? seen, DateTimeOffset now) =>
-        status is { Phase: HostPhase.Running, KeepAwake: true } || Holds(seen, status.Phase, now);
+        status is { Phase: HostPhase.Creating or HostPhase.Starting or HostPhase.Joining or HostPhase.Installing or HostPhase.Running, KeepAwake: true } || Holds(seen, status.Phase, now);
 }
