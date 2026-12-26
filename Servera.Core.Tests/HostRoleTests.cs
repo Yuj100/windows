@@ -208,6 +208,12 @@ public class HostRoleTests
         Assert.True(HostMove.KeepsAwake(Own(), now, now));
         Assert.False(HostMove.KeepsAwake(Own(HostPhase.Stopped), now, now));
         Assert.True(HostMove.KeepsAwake(Moved() with { KeepAwake = true }, null, now));
+        // Also on its way there: a setup that falls asleep breaks off, and waits for the person.
+        foreach (var phase in Enum.GetValues<HostPhase>())
+        {
+            Assert.Equal(phase is HostPhase.Creating or HostPhase.Starting or HostPhase.Joining or HostPhase.Installing or HostPhase.Running, HostMove.KeepsAwake(new() { Phase = phase, KeepAwake = true }, null, now));
+            Assert.False(HostMove.KeepsAwake(new() { Phase = phase, KeepAwake = false }, null, now));
+        }
     }
 }
 
