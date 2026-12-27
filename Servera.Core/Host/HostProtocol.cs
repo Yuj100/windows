@@ -66,6 +66,7 @@ public sealed record HostReply
 }
 
 /// <summary>What Servera may use of the PC. The disk is taken as it fills, and only grows.</summary>
+/// <param name="MemoryGB">0 when it is set up: the helper takes what fits this PC (<see cref="HostShare"/>), and says how much that is.</param>
 public sealed record HostSize(int Cpus, int MemoryGB, int DiskGB)
 {
     /// <summary>
@@ -157,7 +158,7 @@ public sealed partial record HostStatus
     public bool KeepAwake { get; set; } = true;
     /// <summary>Whether it has joined the installation: a failure after that is one of starting, not of setting up.</summary>
     public bool Joined { get; init; }
-    /// <summary>Why the last change of its size was not made; it runs as before.</summary>
+    /// <summary>Why it does not have the size it was given.</summary>
     public string? SizeProblem { get; init; }
     /// <summary>The person lets apps reach this PC's own programs and its network (ADR 0114). Null: not said.</summary>
     public bool? ReachesHome { get; init; }

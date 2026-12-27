@@ -542,6 +542,128 @@ public sealed class HostServiceTests : IDisposable
         Assert.Equal("Serving", service.Status.Detail);
     }
 
+    // The limit
+
+    [Fact]
+    public async Task TheLimitIsThereBeforeAnythingRuns()
+    {
+        wsl.Before = what => { if (what == "inside install") Assert.NotNull(wsl.Slice); };
+        await Install();
+        Assert.Contains("MemoryMax=8192M\nMemorySwapMax=0\nAllowedCPUs=0-3\n", wsl.Slice, StringComparison.Ordinal);
+        Assert.Contains("\"cgroup-parent\": \"servera.slice\"", wsl.Slice, StringComparison.Ordinal);
+        // Docker itself as well: the files of its images would fill the memory of all distributions.
+        Assert.Contains("for unit in docker containerd;", wsl.Slice, StringComparison.Ordinal);
+        Assert.Contains("Slice=servera.slice", wsl.Slice, StringComparison.Ordinal);
+        Assert.Equal((new HostSize(4, 8, 100), null), (service.Status.Size, service.Status.SizeProblem));
+    }
+
+    /// <summary>A person who did not say how much reads what it became, and has the same after every start.</summary>
+    [Fact]
+    public async Task WithoutAWordItGetsWhatFitsThisPc()
+    {
+        wsl.MemoryMB = 7763;
+        Assert.Null((await service.Answer(Setup with { Install = Setup.Install! with { Size = new(4, 0, 100) } })).Error);
+        Assert.Equal((5, null), ((await Done()).Size!.MemoryGB, service.Status.SizeProblem));
+        Assert.Contains("MemoryMax=5120M", wsl.Slice, StringComparison.Ordinal);
+        Assert.Equal(5, JsonSerializer.Deserialize(File.ReadAllText(place.Mark), HostJson.Default.HostMark)!.Size!.MemoryGB);
+        wsl.MemoryMB = 31000;
+        await Restart();
+        Assert.Contains("MemoryMax=5120M", wsl.Slice, StringComparison.Ordinal);
+    }
+
+    /// <summary>In .wslconfig the person may give WSL less than Servera has, and more again.</summary>
+    [Fact]
+    public async Task WslWithLessThanItWasGivenIsSaid()
+    {
+        await Install();
+        wsl.MemoryMB = 7763;
+        await Restart();
+        Assert.Contains("MemoryMax=5120M", wsl.Slice, StringComparison.Ordinal);
+        Assert.Equal((8, "WSL has 7 GB of memory on this PC, so Servera has 5 GB and not 8 GB"), (service.Status.Size!.MemoryGB, service.Status.SizeProblem));
+        // Another change leaves that as it is.
+        Assert.Null(await Resize(new(2, 8, 100)));
+        Assert.NotNull(service.Status.SizeProblem);
+        wsl.MemoryMB = 15800;
+        await Restart();
+        Assert.Contains("MemoryMax=8192M", wsl.Slice, StringComparison.Ordinal);
+        Assert.Null(service.Status.SizeProblem);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task ItSaysWhenThereIsNoLimit(bool room, bool fails, bool cutOff)
+    {
+        (wsl.RoomFails, wsl.LimitFails, wsl.LimitCutOff) = (room, fails, cutOff);
+        await Install();
+        Assert.Contains("the limit could not be set", service.Status.SizeProblem, StringComparison.Ordinal);
+        Assert.Equal((HostPhase.Running, 8), (service.Status.Phase, service.Status.Size!.MemoryGB));
+        (wsl.RoomFails, wsl.LimitFails, wsl.LimitCutOff) = (false, false, false);
+        await Restart();
+        Assert.Null(service.Status.SizeProblem);
+    }
+
+    [Fact]
+    public async Task ItsSizeChangesWhileItRuns()
+    {
+        await Install();
+        Assert.Null(await Resize(new(2, 10, 100)));
+        Assert.Contains("MemoryMax=10240M\nMemorySwapMax=0\nAllowedCPUs=0-1\n", wsl.Slice, StringComparison.Ordinal);
+        Assert.Null(await Resize(new(12, 10, 100)));
+        Assert.Contains("\nAllowedCPUs=0-11\n", wsl.Slice, StringComparison.Ordinal);
+        Assert.Null(await Resize(new(2, 10, 100)));
+        Assert.Equal((HostPhase.Running, 0), (service.Status.Phase, wsl.Count("inside power off")));
+        Assert.Equal(new HostSize(2, 10, 100), Helper().Status.Size);
+        Assert.Equal(new HostSize(2, 10, 100), JsonSerializer.Deserialize(File.ReadAllText(place.Mark), HostJson.Default.HostMark)!.Size);
+    }
+
+    [Fact]
+    public async Task ASizeThatCannotBeChangesNothing()
+    {
+        await Install();
+        var (slice, was) = (wsl.Slice, service.Status.Size);
+        Assert.Equal("WSL has 15 GB of memory on this PC", await Resize(new(4, 15, 100)));
+        Assert.Equal("WSL has 12 processors on this PC", await Resize(new(13, 8, 100)));
+        Assert.Equal("The disk cannot be made smaller", await Resize(new(4, 8, 50)));
+        Assert.Equal("The disk cannot be changed yet", await Resize(new(4, 8, 200)));
+        // Linux would end programs until the rest fits, and one of them may be a database.
+        wsl.UsedMB = 3800;
+        Assert.Equal("What runs in Servera uses 3.7 GB of memory now", await Resize(new(4, 4, 100)));
+        wsl.LimitFails = true;
+        Assert.Equal("It could not be changed in the Linux on this PC", await Resize(new(4, 6, 100)));
+        (wsl.LimitFails, wsl.RoomFails) = (false, true);
+        Assert.Equal("It could not be changed in the Linux on this PC", await Resize(new(4, 6, 100)));
+        wsl.RoomFails = false;
+        wsl.Moving = true;
+        Assert.Equal(HostAsk.Moving, await Resize(new(4, 6, 100)));
+        Assert.Equal((slice, was), (wsl.Slice, service.Status.Size));
+    }
+
+    [Fact]
+    public async Task OneThatIsOffHasItsNewSizeFromTheStart()
+    {
+        await Install();
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        var asked = wsl.Count("inside");
+        Assert.Null(await Resize(new(4, 6, 100)));
+        Assert.Equal((asked, false), (wsl.Count("inside"), wsl.Up)); // asking it would have started it
+        await Ask(HostCall.SetRunning, on: true);
+        await Done();
+        Assert.Contains("MemoryMax=6144M", wsl.Slice, StringComparison.Ordinal);
+    }
+
+    private async Task<string?> Resize(HostSize size) => (await service.Answer(new() { Call = HostCall.Resize, Size = size })).Error;
+
+    private async Task Restart()
+    {
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        await Ask(HostCall.SetRunning, on: true);
+        Assert.Equal(HostPhase.Running, (await Done()).Phase);
+    }
+
     // Moving away, and removing
 
     [Fact]
@@ -677,11 +799,14 @@ public sealed class HostServiceTests : IDisposable
     [Fact]
     public async Task WhatThisVersionCannotDoIsSaid()
     {
-        foreach (var call in new HostCall?[] { null, HostCall.SetUp, HostCall.Resize })
+        foreach (var call in new HostCall?[] { null, HostCall.SetUp })
             Assert.Equal("This version of Servera Host cannot do that yet", (await service.Answer(new() { Call = call })).Error);
         Assert.Equal("The request could not be read", await Ask(HostCall.SetRunning));
         Assert.Equal("The request could not be read", await Ask(HostCall.SetReachesHome));
+        Assert.Equal("The request could not be read", await Ask(HostCall.Resize));
         Assert.Equal("This PC is not a server", await Ask(HostCall.SetReachesHome, on: true));
+        Assert.Equal("This PC is not a server", await Resize(new(4, 8, 100)));
+        Assert.Equal("Servera needs 2 GB of memory or more", (await service.Answer(Setup with { Install = Setup.Install! with { Size = new(4, 1, 100) } })).Error);
         Assert.Equal("This PC is not a server", await Ask(HostCall.SetRunning, on: true));
     }
 }

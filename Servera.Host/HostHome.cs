@@ -21,32 +21,17 @@ public sealed partial class HostService
     public bool IsElsewhere => Status is { Phase: HostPhase.Running, ReachesHome: not true } && !near.SequenceEqual(OwnNetworks.Beyond(pc.Addresses()));
 
     /// <summary>The person's choice; answered when it holds, or with why it does not.</summary>
-    private async Task<string?> SetReachesHome(bool on)
+    private Task<string?> SetReachesHome(bool on) => Change(async () =>
     {
+        // One that is off has the wall when it starts, and is opened then.
+        if (await Running() != false && !await Wall(open: on)) return NotChanged;
         lock (gate)
         {
-            if (busy) return Busy;
-            if (status.Phase == HostPhase.None) return NoServer;
-            busy = true;
+            status = status with { ReachesHome = on, HomeProblem = null };
+            Save();
         }
-        await steps.WaitAsync(); // a look may be under way
-        try
-        {
-            // One that is off has the wall when it starts, and is opened then.
-            if (await Running() != false && !await Wall(open: on)) return "It could not be changed in the Linux on this PC";
-            lock (gate)
-            {
-                status = status with { ReachesHome = on, HomeProblem = null };
-                Save();
-            }
-            return null;
-        }
-        finally
-        {
-            lock (gate) busy = false;
-            steps.Release();
-        }
-    }
+        return null;
+    });
 
     /// <summary>The Linux runs: has the wall as the person wants it, and says when it is not.</summary>
     private async Task KeepHome()

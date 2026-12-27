@@ -17,6 +17,7 @@ public sealed partial class HostService
     private const string Serving = "Serving";
     private const string Stopped = "Stopped: its services are down until it starts again";
     private const string Cleared = "Serving, but its apps do not reach the internet: another Linux on this PC cleared Docker's network rules. Stop Servera and start it again.";
+    private const string NotChanged = "It could not be changed in the Linux on this PC";
     private const string Gone = "The Linux Servera was in is not on this PC any more.";
     private const string WslHangs = "WSL does not answer any more. Restart Windows, and Servera starts again after you sign in.";
     private static readonly Version OldestWsl = new(2, 7, 3);
@@ -91,7 +92,8 @@ public sealed partial class HostService
             { Call: HostCall.SetRunning, On: false } => Said(await UnlessRefused(new HostAsk.Stop(), () => SetRunning(false))),
             { Call: HostCall.SetKeepAwake, On: { } on } => Said(SetKeepAwake(on)),
             { Call: HostCall.SetReachesHome, On: { } on } => Said(await SetReachesHome(on)),
-            { Call: HostCall.Install or HostCall.SetRunning or HostCall.SetKeepAwake or HostCall.SetReachesHome } => Said("The request could not be read"),
+            { Call: HostCall.Resize, Size: { } size } => Said(await UnlessRefused(new HostAsk.Resize(), () => null) ?? await Resize(size)),
+            { Call: HostCall.Install or HostCall.SetRunning or HostCall.SetKeepAwake or HostCall.SetReachesHome or HostCall.Resize } => Said("The request could not be read"),
             _ => Said("This version of Servera Host cannot do that yet"),
         };
     }
@@ -99,6 +101,8 @@ public sealed partial class HostService
     private string? Install(HostInstall setup)
     {
         if (setup.Size.DiskGB < 20) return "Servera needs a disk of 20 GB or more";
+        if (setup.Size.MemoryGB is < 0 or 1) return "Servera needs 2 GB of memory or more";
+        if (setup.Size.Cpus < 1) return "Servera needs a processor";
         lock (gate)
         {
             if (busy) return Busy;
@@ -256,6 +260,24 @@ public sealed partial class HostService
         finally
         {
             ApplyAwake();
+            steps.Release();
+        }
+    }
+
+    /// <summary>A change to one that may be running, answered when it holds or with why it does not.</summary>
+    private async Task<string?> Change(Func<Task<string?>> work)
+    {
+        lock (gate)
+        {
+            if (busy) return Busy;
+            if (status.Phase == HostPhase.None) return NoServer;
+            busy = true;
+        }
+        await steps.WaitAsync(); // a look may be under way
+        try { return await work(); }
+        finally
+        {
+            lock (gate) busy = false;
             steps.Release();
         }
     }
@@ -428,6 +450,7 @@ public sealed partial class HostService
         await StartLinux();
         DropDownloads();
         // Before anything runs in it.
+        await KeepLimit();
         await KeepHome();
         var look = await Settle();
         if (Status.Mode == HostMode.Node) { Serve(); return; }
@@ -534,6 +557,7 @@ public sealed partial class HostService
         // Another program may have taken a port while Linux was off.
         if (await Running() == false && Status.Mode == HostMode.Installation) CheckPorts();
         await StartLinux();
+        await KeepLimit();
         await KeepHome();
         await Settle();
         if (Status.Mode == HostMode.Installation) await WaitUntilUp();
