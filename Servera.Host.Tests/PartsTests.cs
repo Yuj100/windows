@@ -264,6 +264,9 @@ public class PipeTests
     [Fact]
     public async Task ManyMayAskAndOneAnswers()
     {
+        // Each one that connects holds a thread. Here they share them with the helper, which needs some to answer.
+        ThreadPool.GetMinThreads(out _, out var ports);
+        ThreadPool.SetMinThreads(64, ports);
         var name = Name;
         using var stop = new CancellationTokenSource();
         var serving = HostPipe.Serve(name, async request =>
