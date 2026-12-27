@@ -1,3 +1,4 @@
+using System.Net;
 using Servera.Core.Host;
 
 namespace Servera.Host.Tests;
@@ -13,6 +14,9 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     /// <summary>Where its agent dials, once Servera has moved away.</summary>
     public string? Dials;
     public int Holds, Installed;
+    /// <summary>The rules that hold, the ones systemd puts up at a start, and Docker's networks as the script says them; null while it does not answer.</summary>
+    public string? Wall, KeptWall, Nets = "";
+    public bool WallFails, WallCutOff, Cleared;
     public Action<string>? Before;
 
     private static Ran Good(string text = "") => new(0, text);
@@ -36,7 +40,8 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     }
 
     private static string Name(string script) =>
-        script.Contains("is-system-running", StringComparison.Ordinal) ? "started" : script.Contains("systemctl poweroff", StringComparison.Ordinal) ? "power off"
+        script.Contains("cat > $f.new", StringComparison.Ordinal) ? "wall up" : script == "nft delete table inet servera_wall\n" ? "wall down" : script.Contains("docker network ls --quiet --filter driver=bridge)", StringComparison.Ordinal) ? "networks"
+        : script.Contains("is-system-running", StringComparison.Ordinal) ? "started" : script.Contains("systemctl poweroff", StringComparison.Ordinal) ? "power off"
         : script.Contains("servera-setup", StringComparison.Ordinal) ? "install" : script.Contains("/healthz", StringComparison.Ordinal) ? "health"
         : script.Contains("mover.json", StringComparison.Ordinal) ? "look" : script.Contains("SETUP_TOKEN", StringComparison.Ordinal) ? "token" : script.StartsWith("cat ", StringComparison.Ordinal) ? "file" : throw new InvalidOperationException(script);
 
@@ -51,19 +56,20 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     private Ran Down()
     {
         Up = LinuxHangs = false;
+        Wall = null;
         return Good();
     }
 
     private Ran Unregister()
     {
-        Folder = null;
+        (Folder, KeptWall) = (null, null);
         return Down();
     }
 
     private Ran Inside(string script, string input, Action<string>? line)
     {
         if (Folder == null) return new(-1, "There is no distribution with the supplied name.\n");
-        Up = true; // asking one that is off starts it
+        Start(); // asking one that is off starts it
         if (LinuxHangs) return new(null, "");
         switch (script)
         {
@@ -75,6 +81,13 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
                 line?.Invoke("\u001b[1mPulling Servera\u001b[0m");
                 if (!Installs) return new(1, "");
                 return Good(HasServera = HasEnv = true);
+            case "networks": return Good($"name 10.255.255.254\n{(Wall == null ? "" : "stands\n")}{(Nets == null ? "" : $"docker\n{Nets}\n")}{(Cleared ? "cleared\n" : "")}whole\n");
+            case "wall up" or "wall down" when WallFails: return new(1, "", "Error: Could not process rule");
+            case "wall up" when WallCutOff: return Good();
+            case "wall up":
+                Wall = KeptWall = input;
+                return Good("whole\n");
+            case "wall down": return Good((Wall = null) == null);
             case "health": return HasServera ? Good("{\"version\":\"1\"}\n") : new(1, "");
             case "look": return Good((HasEnv ? "there\n" + (Dials == null ? "" : $"SERVERA_SERVER_URL={Dials}\nSERVERA_INSTALLATION_URL=https://k7f3q.servera.run\nSERVERA_NODE_ID={Guid.Empty}\n") : "") + (Moving ? "moving\n" : "") + "whole\n");
             case "token": return Good("0123456789abcdef0123456789abcdef\n");
@@ -84,10 +97,16 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
 
     private static Ran Good(bool _) => Good();
 
+    private void Start()
+    {
+        if (!Up) Wall = KeptWall;
+        Up = true;
+    }
+
     public IHeld Hold(string distribution)
     {
         Holds++;
-        Up = Folder != null;
+        if (Folder != null) Start();
         return new Held(this);
     }
 
@@ -106,6 +125,7 @@ internal sealed class FakePc(FakeWsl wsl) : IPc
     public DateTimeOffset Now { get; set; } = new(2026, 12, 26, 0, 0, 0, TimeSpan.Zero);
     public readonly Dictionary<int, string> Taken = [];
     public long Free = 100L << 30;
+    public List<(IPAddress, int)> On = [(IPAddress.Parse("192.168.1.52"), 24)];
     public bool Awake, NoForwarding;
     /// <summary>What the dashboard answers although WSL does not.</summary>
     public string? Serves;
@@ -114,6 +134,7 @@ internal sealed class FakePc(FakeWsl wsl) : IPc
     public string? Holder(int port) => Taken.GetValueOrDefault(port);
     public Task<string?> Health(int port) => Task.FromResult(Serves ?? (wsl is { Up: true, HasServera: true, Hangs: false, LinuxHangs: false } && !NoForwarding ? "{\"version\":\"1\"}" : null));
     public long FreeBytes(string folder) => Free;
+    public IReadOnlyList<(IPAddress Address, int Bits)> Addresses() => On;
     public void KeepAwake(bool on) => Awake = on;
 }
 

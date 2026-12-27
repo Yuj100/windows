@@ -19,7 +19,7 @@ request of its own:
 
 1. **What may be done and when:** `Servera.Core/Host`, with tests. It needs no WSL, so CI runs them.
 2. **The helper,** `Servera.Host`: make, hold, look after, stop and remove. It does not install WSL yet, but says what to type.
-3. **[The wall](#the-wall) and the limits.**
+3. **[The wall](#the-wall),** and after it [the limits](#how-much-it-may-take).
 4. **Joining** as a server of another installation, and moving away.
 5. **The screens,** once the frame ([#1](https://github.com/servera-build/windows/issues/1)) is there. **Publish** comes only
    after the wall was tried with a real Servera.
@@ -119,7 +119,7 @@ decide things without touching a machine, and are carried over to `Servera.Core/
    no Windows drives and no Windows programs from the first start on. WSL leaves an empty folder in the Start menu, which the
    helper takes away at the end.
 5. Make the distribution, and write a mark outside it, before it first runs, that says that it holds an installation.
-6. Hold it open, put up [the wall](#the-wall) and set [the limit](#how-much-it-may-take).
+6. Hold it open, put up [the wall](#the-wall) and set [the limit](#how-much-it-may-take), which the helper does not do yet.
 7. As root inside, in a systemd unit, so that it outlives the call that started it. The unit does not hold the distribution
    open, so start the `sleep infinity` above first, and expect to find an installation that was cut off halfway:
 
@@ -154,6 +154,7 @@ can do. `serve` in one terminal is the helper; everything else asks it from anot
 ```powershell
 ServeraHost install --disk 100
 ServeraHost status
+ServeraHost reach on
 ServeraHost stop
 ServeraHost remove
 ```
@@ -178,8 +179,10 @@ until WSL ends Servera's own `servera0` with its `SERVERA-` rules, which hold fo
 On the Mac, a published app that is broken into reaches neither the Mac nor the network at home
 ([ADR 0114](https://github.com/servera-build/servera/blob/main/docs/adr/0114-apps-kept-from-the-mac-they-run-on.md)). Its rules
 hold for everything that leaves the machine. Here they would also cut off the person's other distributions, since the network
-is shared. Rules by the address an app has (`10.128.0.0/9`) hold for ours alone. Tried with a stand-in: a network of its own in
-our Ubuntu, with an address as Servera gives its apps.
+is shared. So they hold only for what comes from the networks of Servera's Docker. They are a table of their own in nftables,
+`servera_wall`, beside Docker's (`HostWall.cs`).
+
+Tried from inside an app, with a whole Servera (v0.1.0-rc.58) that the helper had made:
 
 | A connection to | An app, without | An app, with | Other distributions, with |
 |---|---|---|---|
@@ -189,17 +192,37 @@ our Ubuntu, with an address as Servera gives its apps.
 | the router | yes | **no** | yes |
 | a program of another distribution | yes | **no** | yes |
 
-- **Docker's own networks too.** The installer gives them addresses from `10.200.0.0/16`, and builds leave from there. The agent
-  and the mesh use the host's network and stay outside the rules: they are Servera itself.
+- **Which networks are Servera's, Docker says.** The rules go by the bridges of its networks, whatever addresses those have. A
+  project's network that is newer than the last look is known by its address: Servera takes them from `10.128.0.0/9`. The mesh is
+  the host's and stays outside: what may come over it, Servera's own rules say.
+- **`docker0` too.** Servera installs the packages of functions there, and with them scripts of strangers. The Docker of another
+  distribution has the same `docker0`, so containers that the person starts there without a network of their own are behind the
+  wall as well, while Servera runs.
 - **The PC's own networks, read from Windows.** The fixed list of private addresses is not enough. A VPN program had given the
-  PC an address in `26.0.0.0/8`, and through it an app still reached Windows. The helper adds the networks the PC is in, and
-  looks again when they change.
-- **A rule for what arrives in Linux itself.** Without it an app reaches whatever another distribution listens on.
+  PC an address in `26.0.0.0/8`, and through it an app still reached Windows. With IPv6 every device at home has a public address.
+  The helper adds the networks the PC is in, and looks every ten seconds whether they are others.
+- **A rule for what arrives in Linux itself.** Without it an app reaches whatever another distribution listens on. Port 53 of
+  WSL's name server, `10.255.255.254`, stays open: it is an address in Linux itself.
+- **Before Docker.** A unit of systemd puts it up, which Docker's start waits for. `nft` comes with Docker, so the unit is there
+  before the installer runs. Tried: an app that asked for the router ten times a second did not get through once, not while Docker
+  restarted and not after a start.
 - **Every minute again,** as on the Mac. When it does not stand, the helper says so.
-- **Taken away by the helper.** The rules stay in the shared network after our distribution stops.
+- **The person can open it,** for a model or a database on the PC: `ServeraHost reach on`. It holds at once. After every start it is
+  closed until the helper has opened it.
+- **Taken away with Servera.** The rules would stay in the shared network after our distribution stops.
 
-**Before Publish.** The button is there only where the wall stands, and only once these were tried with a real Servera, over IPv4
-and IPv6: an app, a build, a restart of Docker, and the PC changing its network. And WSL
+**When another Linux clears the rules.** All distributions share them, and one that runs `nft flush ruleset` clears them for all.
+Ubuntu's and Debian's `nftables.service` does so when it is on, with the `/etc/nftables.conf` they come with. The wall is back
+within the minute. Docker's own rules are not, and without them no app reaches the internet, although the dashboard still answers.
+The helper sees that and says it. **Stop** and **Start** put everything back. In that other distribution,
+`systemctl disable --now nftables` keeps it from happening again, or rules that clear only their own table.
+
+**Before Publish.** The button is there only where the wall stands. Tried with a real Servera: an app, a build, a backup, a
+restart of Docker, a stop and a start, a helper that was ended, and a VPN that went away: the wall had left out its network
+nine seconds later. IPv6 was tried with networks made up inside Linux, as the PC had none from its provider: a home with public
+and private addresses was closed, and the internet open. **Not tried yet:** the PC coming into a new network while Servera
+runs, real IPv6, and networking set to `mirrored` in `.wslconfig`. A PC that [joins](#the-order) an installation at home will
+need a way to that one through the wall, as the Mac has. And WSL
 [is not a security boundary](https://github.com/microsoft/WSL/blob/master/doc/docs/technical-documentation/security.md) towards
 Windows: whoever breaks out of an app's container has what the person's Windows account has. The screen says it for somebody who
 does not know what WSL is: *An app that breaks out of Servera could reach your files. Publish only apps you trust.*

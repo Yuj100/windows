@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Text.Json;
 using Servera.Core.Host;
 
@@ -59,10 +60,11 @@ public sealed class HostServiceTests : IDisposable
         Assert.Equal(1, wsl.Installed);
         Assert.True(pc.Awake);
         Assert.True(File.Exists(place.Mark));
-        // Nothing is left of what it was made from, and nothing may be published before there is a wall.
+        // Nothing is left of what it was made from, and there is a wall.
         Assert.Empty(Directory.EnumerateFiles(place.Folder, "linux-*"));
         Assert.False(File.Exists(place.Making));
-        Assert.NotNull(status.HomeProblem);
+        Assert.Equal((null, false), (status.HomeProblem, status.ReachesHome));
+        Assert.NotNull(wsl.Wall);
         Assert.Contains(wsl.Asked, a => a.StartsWith("--install --from-file ", StringComparison.Ordinal) && a.EndsWith($" --name Servera --location {place.Linux} --vhd-size 100GB --no-launch", StringComparison.Ordinal));
         Assert.Equal("Servera is already on this PC", (await service.Answer(Setup)).Error);
     }
@@ -404,6 +406,142 @@ public sealed class HostServiceTests : IDisposable
         Assert.False(Helper().Status.KeepAwake);
     }
 
+    // The wall
+
+    /// <summary>Before the installer, which starts the first of Servera's containers, and again with the networks Docker has then.</summary>
+    [Fact]
+    public async Task TheWallStandsBeforeAnythingRuns()
+    {
+        wsl.Before = what =>
+        {
+            if (what != "inside install") return;
+            Assert.NotNull(wsl.Wall);
+            wsl.Nets = "net br-1234567890ab";
+        };
+        await Install();
+        Assert.Contains("iifname { \"br-1234567890ab\" } goto here", wsl.Wall, StringComparison.Ordinal);
+        Assert.Contains("WantedBy=docker.service", wsl.Wall, StringComparison.Ordinal);
+        Assert.Null(service.Status.HomeProblem);
+    }
+
+    [Fact]
+    public async Task ItIsPutUpAgainWhereItIsGoneAndNotTouchedWhereItStands()
+    {
+        await Install();
+        var (ups, wall) = (wsl.Count("inside wall up"), wsl.Wall);
+        await service.KeepUp();
+        Assert.Equal(ups, wsl.Count("inside wall up"));
+        wsl.Wall = null; // another distribution's "flush ruleset"
+        await service.KeepUp();
+        Assert.Equal((ups + 1, wall), (wsl.Count("inside wall up"), wsl.Wall));
+        // A project's network that is new, and a Docker that does not answer after that.
+        wsl.Nets = "net br-1234567890ab";
+        await service.KeepUp();
+        wsl.Nets = null;
+        await service.KeepUp();
+        Assert.Contains("br-1234567890ab", wsl.Wall, StringComparison.Ordinal);
+        Assert.Equal(ups + 2, wsl.Count("inside wall up"));
+    }
+
+    /// <summary>Cut off on its way into the Linux, the script ends well and has done nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ItSaysWhenThereIsNoWall(bool cutOff)
+    {
+        await Install();
+        (wsl.Wall, wsl.WallFails, wsl.WallCutOff) = (null, !cutOff, cutOff);
+        await service.KeepUp();
+        Assert.Contains("Apps may still reach this PC", service.Status.HomeProblem, StringComparison.Ordinal);
+        Assert.Equal((HostPhase.Running, "Serving"), (service.Status.Phase, service.Status.Detail));
+        wsl.WallFails = wsl.WallCutOff = false;
+        await service.KeepUp();
+        Assert.Null(service.Status.HomeProblem);
+        Assert.NotNull(wsl.Wall);
+    }
+
+    [Fact]
+    public async Task ThePcInAnotherNetworkMovesTheWall()
+    {
+        await Install();
+        Assert.False(service.IsElsewhere);
+        pc.On.Add((IPAddress.Parse("26.12.13.14"), 8));
+        Assert.True(service.IsElsewhere);
+        await service.KeepUp();
+        Assert.Contains("26.0.0.0/8", wsl.Wall, StringComparison.Ordinal);
+        Assert.False(service.IsElsewhere);
+        // One that is off has nothing to change, and is not looked at sooner for it.
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        pc.On.Clear();
+        Assert.False(service.IsElsewhere);
+    }
+
+    [Fact]
+    public async Task ThePersonOpensAndClosesIt()
+    {
+        await Install();
+        Assert.Null(await Ask(HostCall.SetReachesHome, on: true));
+        Assert.Equal((null, true, null), (wsl.Wall, service.Status.ReachesHome, service.Status.HomeProblem));
+        service = Helper();
+        await service.KeepUp();
+        Assert.Null(wsl.Wall);
+        // Whatever starts with the Linux finds it closed, until the helper has opened it.
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        wsl.Before = what => { if (what == "inside started") Assert.NotNull(wsl.Wall); };
+        await Ask(HostCall.SetRunning, on: true);
+        Assert.Equal(HostPhase.Running, (await Done()).Phase);
+        Assert.Null(wsl.Wall);
+        Assert.Null(await Ask(HostCall.SetReachesHome, on: false));
+        Assert.NotNull(wsl.Wall);
+    }
+
+    /// <summary>What the switch shows is what holds.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASwitchThatDidNotWorkStaysWhereItWas(bool on)
+    {
+        await Install();
+        Assert.Null(await Ask(HostCall.SetReachesHome, !on));
+        wsl.WallFails = true;
+        Assert.Equal("It could not be changed in the Linux on this PC", await Ask(HostCall.SetReachesHome, on));
+        Assert.Equal((!on, null), (service.Status.ReachesHome, service.Status.HomeProblem));
+        wsl.WallFails = false;
+        Assert.Null(await Ask(HostCall.SetReachesHome, on));
+        Assert.Equal(on, service.Status.ReachesHome);
+    }
+
+    [Fact]
+    public async Task ChangedWhileItIsOffItHoldsFromTheStart()
+    {
+        await Install();
+        await Ask(HostCall.SetReachesHome, on: true);
+        await Ask(HostCall.SetRunning, on: false);
+        await Done();
+        var asked = wsl.Count("inside");
+        Assert.Null(await Ask(HostCall.SetReachesHome, on: false));
+        Assert.Equal((asked, false), (wsl.Count("inside"), wsl.Up)); // asking it would have started it
+        await Ask(HostCall.SetRunning, on: true);
+        await Done();
+        Assert.NotNull(wsl.Wall);
+        Assert.Null(service.Status.HomeProblem);
+    }
+
+    [Fact]
+    public async Task RulesThatAnotherLinuxClearedAreSaid()
+    {
+        await Install();
+        wsl.Cleared = true;
+        await service.KeepUp();
+        Assert.Contains("another Linux on this PC cleared", service.Status.Detail, StringComparison.Ordinal);
+        Assert.Equal((HostPhase.Running, 1), (service.Status.Phase, wsl.Installed));
+        wsl.Cleared = false;
+        await service.KeepUp();
+        Assert.Equal("Serving", service.Status.Detail);
+    }
+
     // Moving away, and removing
 
     [Fact]
@@ -539,9 +677,11 @@ public sealed class HostServiceTests : IDisposable
     [Fact]
     public async Task WhatThisVersionCannotDoIsSaid()
     {
-        foreach (var call in new HostCall?[] { null, HostCall.SetUp, HostCall.Resize, HostCall.SetReachesHome })
+        foreach (var call in new HostCall?[] { null, HostCall.SetUp, HostCall.Resize })
             Assert.Equal("This version of Servera Host cannot do that yet", (await service.Answer(new() { Call = call })).Error);
         Assert.Equal("The request could not be read", await Ask(HostCall.SetRunning));
+        Assert.Equal("The request could not be read", await Ask(HostCall.SetReachesHome));
+        Assert.Equal("This PC is not a server", await Ask(HostCall.SetReachesHome, on: true));
         Assert.Equal("This PC is not a server", await Ask(HostCall.SetRunning, on: true));
     }
 }

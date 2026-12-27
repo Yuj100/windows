@@ -1,3 +1,5 @@
+using Servera.Core.Host;
+
 namespace Servera.Host;
 
 /// <summary>What the helper runs as root inside its Linux, each handed over on the standard input.</summary>
@@ -27,9 +29,9 @@ internal static class LinuxScripts
     /// (live-restore), and then they would be killed with the machine: off for this stop, and on again for the next start.
     /// The bridges of its networks and their rules would stay, because all distributions share one network, and every Servera
     /// gives its first project the same addresses: the next one's apps could not be reached. Docker makes its own again when it
-    /// starts.
+    /// starts. The wall goes with them, once nothing runs behind it.
     /// </summary>
-    public const string PowerOff = """
+    public const string PowerOff = $"""
         f=/etc/docker/daemon.json
         if grep -q '"live-restore": true' $f 2>/dev/null; then
           sed -i 's/"live-restore": true/"live-restore": false/' $f && systemctl reload docker && sleep 1
@@ -42,11 +44,44 @@ internal static class LinuxScripts
               iptables-save -t $table | grep -w "br-$id" | while read -r _ rule; do iptables -w -t $table -D $rule; done
             done
           done
+          {WallDown} 2>/dev/null
         fi
         sed -i 's/"live-restore": false/"live-restore": true/' $f 2>/dev/null
         sync
         systemctl poweroff
         """;
+
+    /// <summary>
+    /// The wall (<see cref="HostWall"/>): now, and from systemd before Docker starts, so that no app is ever early. nft comes with
+    /// Docker, and before there is one nothing runs that it would be for. The last word says that all of this arrived: cut off, it
+    /// would end well too.
+    /// </summary>
+    public static string WallUp(string rules) => $$"""
+        set -e
+        f=/etc/servera-wall.nft
+        cat > $f.new <<'WALL'
+        {{rules}}
+        WALL
+        if command -v nft >/dev/null || command -v docker >/dev/null; then nft -f $f.new; fi
+        mv $f.new $f
+        cat > /etc/systemd/system/servera-wall.service <<'UNIT'
+        [Unit]
+        Description=Apps do not reach this PC or its network
+        Before=docker.service
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        ExecStart=/usr/sbin/nft -f /etc/servera-wall.nft
+        [Install]
+        WantedBy=docker.service
+        UNIT
+        systemctl daemon-reload
+        systemctl enable --quiet servera-wall.service
+        echo whole
+        """;
+
+    /// <summary>What systemd puts up stays: the next start has the wall until the helper opens it.</summary>
+    public const string WallDown = $"nft delete table inet {HostWall.Table}";
 
     public const string Get = "curl -fsSL --retry 5 --retry-all-errors https://get.servera.build -o /root/servera-get.sh && bash /root/servera-get.sh";
 

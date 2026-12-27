@@ -16,6 +16,7 @@ public sealed partial class HostService
     private const string NoServer = "This PC is not a server";
     private const string Serving = "Serving";
     private const string Stopped = "Stopped: its services are down until it starts again";
+    private const string Cleared = "Serving, but its apps do not reach the internet: another Linux on this PC cleared Docker's network rules. Stop Servera and start it again.";
     private const string Gone = "The Linux Servera was in is not on this PC any more.";
     private const string WslHangs = "WSL does not answer any more. Restart Windows, and Servera starts again after you sign in.";
     private static readonly Version OldestWsl = new(2, 7, 3);
@@ -89,7 +90,8 @@ public sealed partial class HostService
             { Call: HostCall.SetRunning, On: true } => Said(SetRunning(true)),
             { Call: HostCall.SetRunning, On: false } => Said(await UnlessRefused(new HostAsk.Stop(), () => SetRunning(false))),
             { Call: HostCall.SetKeepAwake, On: { } on } => Said(SetKeepAwake(on)),
-            { Call: HostCall.Install or HostCall.SetRunning or HostCall.SetKeepAwake } => Said("The request could not be read"),
+            { Call: HostCall.SetReachesHome, On: { } on } => Said(await SetReachesHome(on)),
+            { Call: HostCall.Install or HostCall.SetRunning or HostCall.SetKeepAwake or HostCall.SetReachesHome } => Said("The request could not be read"),
             _ => Said("This version of Servera Host cannot do that yet"),
         };
     }
@@ -304,9 +306,10 @@ public sealed partial class HostService
         Hold();
         if (await Settle() == null) { await Silent(); return; }
         silent = 0;
+        await KeepHome();
         // One that runs may still be starting its containers, or updating itself: that is said, and nothing else is done.
         var fine = Status.Mode != HostMode.Installation || await pc.Health(PanelPort) != null;
-        Say(fine ? Serving : "Linux runs, but Servera does not answer");
+        Say(!fine ? "Linux runs, but Servera does not answer" : cleared ? Cleared : Serving);
     }
 
     /// <summary>
@@ -424,6 +427,8 @@ public sealed partial class HostService
         Begin(HostStep.Start, "Starting Linux");
         await StartLinux();
         DropDownloads();
+        // Before anything runs in it.
+        await KeepHome();
         var look = await Settle();
         if (Status.Mode == HostMode.Node) { Serve(); return; }
 
@@ -436,6 +441,7 @@ public sealed partial class HostService
             if (!ran.Ok) throw new HostProblem("Servera could not be installed");
         }
         await WaitUntilUp();
+        await KeepHome(); // Docker has its networks now
         await Settle();
         if (Status.Mode == HostMode.Installation)
         {
@@ -528,6 +534,7 @@ public sealed partial class HostService
         // Another program may have taken a port while Linux was off.
         if (await Running() == false && Status.Mode == HostMode.Installation) CheckPorts();
         await StartLinux();
+        await KeepHome();
         await Settle();
         if (Status.Mode == HostMode.Installation) await WaitUntilUp();
         lock (gate) startTries = 0;
@@ -537,8 +544,6 @@ public sealed partial class HostService
     private void Serve()
     {
         silent = 0;
-        // The wall is not there yet, and nothing may be published before it is.
-        lock (gate) status = status with { HomeProblem = "Apps may still reach this PC and its network" };
         Set(HostPhase.Running, Serving);
     }
 
@@ -552,6 +557,7 @@ public sealed partial class HostService
     private async Task StartLinux()
     {
         Hold();
+        wall = null; // it may be another Linux by now
         var ran = await Inside(LinuxScripts.Started, TimeSpan.FromMinutes(6));
         if (!ran.Ok) throw new HostProblem("Linux did not start");
     }
@@ -580,7 +586,7 @@ public sealed partial class HostService
     {
         Set(HostPhase.Stopping, "Stopping Linux");
         await PowerOff();
-        lock (gate) status = status with { Moving = false };
+        lock (gate) status = status with { Moving = false, HomeProblem = null };
         Set(HostPhase.Stopped, Stopped);
     }
 

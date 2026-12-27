@@ -16,6 +16,7 @@ const string Help = """
       ServeraHost install [--node NAME] [--cpus N] [--memory GB] [--disk GB]
       ServeraHost status | start | stop | look
       ServeraHost awake on|off                  whether the PC may sleep by itself meanwhile
+      ServeraHost reach on|off                  whether apps reach this PC's own programs and its network; off from the start
       ServeraHost token                         what the owner's account is made with, at http://127.0.0.1:8080/setup
       ServeraHost remove [--unread]             deletes the Linux with every project and its data
 
@@ -69,6 +70,7 @@ switch (words)
     case ["stop"]: return await Ask(new() { Call = HostCall.SetRunning, On = false });
     case ["look"]: return await Ask(new() { Call = HostCall.Look }, _ => "Looked.");
     case ["awake", "on" or "off"]: return await Ask(new() { Call = HostCall.SetKeepAwake, On = words[1] == "on" }, _ => "Done.");
+    case ["reach", "on" or "off"]: return await Ask(new() { Call = HostCall.SetReachesHome, On = words[1] == "on" }, _ => "Done.");
     case ["token"]: return await Ask(new() { Call = HostCall.SetupToken }, reply => reply.Token!);
     case ["remove"] or ["remove", "--unread"]:
         Console.Write($"This deletes the Linux {place.Name} with every project in it and its data. Nobody can bring it back.\nType {place.Name} to go on: ");
@@ -105,12 +107,12 @@ static async Task<int> Serve(HostPlace place)
     }
     service = new(place, new Wsl(), pc, new LinuxImage(http, Task.Delay), version, dev);
 
-    // Every minute, and at once when the PC was asleep: then more time has gone by than was waited for.
+    // Every minute, and sooner when the PC was asleep, for which more time has gone by than was waited for, or is in another network.
     while (!pipe.IsCompleted)
     {
         await service.KeepUp();
         var began = DateTimeOffset.UtcNow;
-        for (var part = 0; part < 6 && DateTimeOffset.UtcNow - began < TimeSpan.FromSeconds(part * 10 + 20); part++) await Task.WhenAny(pipe, Task.Delay(TimeSpan.FromSeconds(10)));
+        for (var part = 0; part < 6 && DateTimeOffset.UtcNow - began < TimeSpan.FromSeconds(part * 10 + 20) && !(part > 0 && service.IsElsewhere); part++) await Task.WhenAny(pipe, Task.Delay(TimeSpan.FromSeconds(10)));
     }
     await pipe;
     return 0;
