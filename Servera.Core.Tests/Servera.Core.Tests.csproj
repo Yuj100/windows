@@ -17,6 +17,7 @@
     <ProjectReference Include="../Servera.Core/Servera.Core.csproj" />
     <None Include="../shared/vectors.json" Link="vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../shared/words.json" Link="words.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../shared/demo.json" Link="demo.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
