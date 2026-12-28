@@ -9,12 +9,14 @@ using Servera.Host;
 // "serve". Everything else asks that one, as the app does, and is there to try it from a terminal.
 
 const string Help = """
-    Servera Host keeps a whole Servera on this PC, in a Linux of its own in WSL2.
+    Servera Host keeps a whole Servera on this PC, or a server of one elsewhere, in a Linux of its own in WSL2.
 
       ServeraHost serve                         keeps it up; what the task at sign-in runs
       ServeraHost sign-in on|off                that task
       ServeraHost install [--node NAME] [--cpus N] [--memory GB] [--disk GB]
                                                 without --memory, three quarters of what WSL has
+      ServeraHost join [--cpus N] [--memory GB] [--disk GB]
+                                                makes this PC a server of a Servera elsewhere; asks for the command its dashboard shows
       ServeraHost status | start | stop | look
       ServeraHost resize [--cpus N] [--memory GB]  what all that runs in it may take together; at once
       ServeraHost awake on|off                  whether the PC may sleep by itself meanwhile
@@ -25,6 +27,7 @@ const string Help = """
       --as NAME   another name than Servera, to try it beside one that is there
     """;
 
+const string NoSize = "--cpus, --memory and --disk take a number";
 const string NotThere = "Servera Host does not run. Start it with: ServeraHost serve";
 
 var words = args.ToList();
@@ -37,6 +40,7 @@ string? Option(string name)
     return value;
 }
 int? Number(string name, int otherwise) => Option(name) is not { } text ? otherwise : int.TryParse(text, out var number) ? number : null;
+HostSize? Size() => (Number("--cpus", 4), Number("--memory", 0), Number("--disk", 100)) is ({ } cpus, { } memory, { } disk) ? new(cpus, memory, disk) : null;
 int Say(string? problem, string fine = "Done.")
 {
     (problem == null ? Console.Out : Console.Error).WriteLine(problem ?? fine);
@@ -69,10 +73,15 @@ switch (words)
         if (Number("--cpus", now.Cpus) is not { } wantedCpus || Number("--memory", now.MemoryGB) is not { } wantedMemory) return Say("--cpus and --memory take a number");
         return words.Count == 1 ? await Ask(new() { Call = HostCall.Resize, Size = now with { Cpus = wantedCpus, MemoryGB = wantedMemory } }, _ => "Done.") : Say($"What is {words[1]}?");
     case ["install", ..]:
-        var (node, cpus, memory, disk) = (Option("--node") ?? Environment.MachineName, Number("--cpus", 4), Number("--memory", 0), Number("--disk", 100));
-        if (cpus == null || memory == null || disk == null) return Say("--cpus, --memory and --disk take a number");
-        var setup = new HostInstall { NodeName = node, Size = new(cpus.Value, memory.Value, disk.Value) };
-        return words.Count == 1 ? await Ask(new() { Call = HostCall.Install, Install = setup }) : Say($"What is {words[1]}?");
+        var (node, whole) = (Option("--node") ?? Environment.MachineName, Size());
+        if (whole == null) return Say(NoSize);
+        return words.Count == 1 ? await Ask(new() { Call = HostCall.Install, Install = new() { NodeName = node, Size = whole } }) : Say($"What is {words[1]}?");
+    case ["join", ..]:
+        if (Size() is not { } part) return Say(NoSize);
+        // Not an argument: it holds the server's token, and a terminal keeps what was typed.
+        if (words.Count > 1) return Say("The command is not given here. ServeraHost join asks for it.");
+        Console.Write("In the dashboard of the other Servera, open Servers, Add Server, choose Computer and click Add.\nPaste the command it shows: ");
+        return Console.ReadLine()?.Trim() is { Length: > 0 } command ? await Ask(new() { Call = HostCall.SetUp, SetUp = new() { JoinCommand = command, Size = part } }) : Say("Nothing was changed.");
     case ["status"]:
         return await Ask(new() { Call = HostCall.Status }, reply => JsonSerializer.Serialize(reply.Status!, new HostJson(new(JsonSerializerDefaults.Web) { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull }).HostStatus));
     case ["start"]: return await Ask(new() { Call = HostCall.SetRunning, On = true });
@@ -82,9 +91,10 @@ switch (words)
     case ["reach", "on" or "off"]: return await Ask(new() { Call = HostCall.SetReachesHome, On = words[1] == "on" }, _ => "Done.");
     case ["token"]: return await Ask(new() { Call = HostCall.SetupToken }, reply => reply.Token!);
     case ["remove"] or ["remove", "--unread"]:
+        var status = (await HostPipe.Ask(place.Pipe, new() { Call = HostCall.Status }, TimeSpan.FromSeconds(10)))?.Status;
+        if (status?.Elsewhere is { } elsewhere) Console.WriteLine($"This PC is a server of {elsewhere}. First move its services away and remove it from the list of servers there.");
         Console.Write($"This deletes the Linux {place.Name} with every project in it and its data. Nobody can bring it back.\nType {place.Name} to go on: ");
         if (Console.ReadLine() != place.Name) return Say("Nothing was deleted.");
-        var status = (await HostPipe.Ask(place.Pipe, new() { Call = HostCall.Status }, TimeSpan.FromSeconds(10)))?.Status;
         return await Ask(new() { Call = words.Count == 2 ? HostCall.RemoveUnread : status?.Mode == HostMode.Node ? HostCall.Remove : HostCall.RemoveInstallation });
     default:
         Console.WriteLine(Help);

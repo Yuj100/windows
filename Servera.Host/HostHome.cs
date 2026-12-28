@@ -12,6 +12,9 @@ public sealed partial class HostService
     // Of the step or look that runs.
     private IReadOnlyList<string> bridges = [];
     private IReadOnlyList<IPNetwork> near = [];
+    private IReadOnlyList<HostEnd> dials = [];
+    /// <summary>The address in the command it is being joined with. The app may know the installation by another.</summary>
+    private string? joining;
     /// <summary>What the wall says since the Linux was started, once it was put up.</summary>
     private string? wall;
     /// <summary>Another distribution took away the rules without which nothing in Servera reaches the internet.</summary>
@@ -50,7 +53,9 @@ public sealed partial class HostService
     private async Task<bool> Wall(bool open)
     {
         near = OwnNetworks.Beyond(pc.Addresses());
-        if (await Inside(LinuxNetworks.Command, Short) is not { Ok: true } answer || LinuxNetworks.Read(answer.Text) is not { } linux) return false;
+        var now = Status;
+        string?[] ends = now is { Mode: HostMode.Node, Joined: false } ? [joining, now.InstallationUrl?.TrimEnd('/')] : [];
+        if (await Inside(LinuxNetworks.Command(ends), Short) is not { Ok: true } answer || LinuxNetworks.Read(answer.Text) is not { } linux) return false;
         cleared = linux.Cleared;
         if (open)
         {
@@ -59,7 +64,9 @@ public sealed partial class HostService
         }
         // While Docker does not answer, they are the ones it had.
         bridges = linux.Bridges ?? bridges;
-        var rules = HostWall.Rules(bridges, linux.Names, near);
+        // While a name has no answer, it is where it was.
+        dials = [.. linux.Dials.Select(end => end.At.Count > 0 ? end : dials.FirstOrDefault(d => d.Name == end.Name) ?? end)];
+        var rules = HostWall.Rules(bridges, linux.Names, near, dials);
         if (linux.Stands && rules == wall) return true;
         wall = await Inside(LinuxScripts.WallUp(rules), Short) is { Ok: true } up && up.Text.EndsWith("whole\n", StringComparison.Ordinal) ? rules : null;
         return wall != null;

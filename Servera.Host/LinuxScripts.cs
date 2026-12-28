@@ -131,21 +131,43 @@ internal static class LinuxScripts
     /// The installer, in a unit of its own: it outlives the helper, and a second try follows the one that still runs instead of
     /// starting another beside it. No firewall: its rules would hold for the person's other distributions too.
     /// </summary>
-    public static string Install(string name, string get = Get) => $$"""
-        log=/var/log/servera-setup.log code=/run/servera-setup.code
+    public static string Install(string name, string get = Get) => SetUp($"{get} --private --no-firewall --node-name {name} --yes");
+
+    /// <summary>The same with the command of an installation elsewhere (<see cref="HostJoin"/>).</summary>
+    public static string Join(string command) => SetUp($"{command} --no-firewall --yes");
+
+    /// <summary>The file goes before the installer begins: a join command holds the server's token.</summary>
+    private static string SetUp(string command) => $$"""
         if ! systemctl is-active --quiet servera-setup; then
-          rm -f $code; : > $log
+          umask 077
+          rm -f /run/servera-setup.code; : > /var/log/servera-setup.log
           cat > /root/servera-setup.sh <<'SETUP'
-        {{get}} --private --no-firewall --node-name {{name}} --yes
+        rm /root/servera-setup.sh; cd /root
+        {{command}}
         echo $? > /run/servera-setup.code
         SETUP
           systemctl reset-failed servera-setup 2>/dev/null
-          systemd-run --quiet --unit=servera-setup --setenv=HOME=/root -p StandardOutput=append:$log -p StandardError=append:$log \
+          systemd-run --quiet --unit=servera-setup --setenv=HOME=/root -p StandardOutput=append:/var/log/servera-setup.log -p StandardError=append:/var/log/servera-setup.log \
             bash /root/servera-setup.sh || exit 1
         fi
-        tail -n +1 -f $log & follow=$!
+        {{Follow}}
+        """;
+
+    /// <summary>Until the installer has ended, whoever began it, and as it ended. Not well when Linux was started again meanwhile.</summary>
+    public const string Follow = """
+        tail -n +1 -f /var/log/servera-setup.log 2>/dev/null & follow=$!
         while systemctl is-active --quiet servera-setup; do sleep 1; done
-        sleep 1; kill $follow
-        exit "$(cat $code 2>/dev/null || echo 1)"
+        sleep 1; kill $follow 2>/dev/null
+        exit "$(cat /run/servera-setup.code 2>/dev/null || echo 1)"
+        """;
+
+    /// <summary>Whether its agent has ever been let in by the installation. One that has just started is given two minutes.</summary>
+    public const string Joined = """
+        for turn in $(seq 60); do
+          docker inspect servera-agent >/dev/null 2>&1 || exit 1
+          if docker logs servera-agent 2>&1 | grep '"connected to control plane"' >/dev/null; then exit 0; fi
+          sleep 2
+        done
+        exit 1
         """;
 }

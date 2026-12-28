@@ -116,29 +116,47 @@ public class HostWallTests
               }
             }
 
-            """.ReplaceLineEndings("\n"), HostWall.Rules(linux.Bridges!, linux.Names, [IPNetwork.Parse("26.0.0.0/8"), IPNetwork.Parse("2001:db8:0:7::/64")]));
+            """.ReplaceLineEndings("\n"), HostWall.Rules(linux.Bridges!, linux.Names, [IPNetwork.Parse("26.0.0.0/8"), IPNetwork.Parse("2001:db8:0:7::/64")], linux.Dials));
     }
 
     /// <summary>So it stands before Docker starts for the first time.</summary>
     [Fact]
     public void WithoutDockerItHoldsForWhatServeraWillMake()
     {
-        var rules = HostWall.Rules([], [], []);
+        var rules = HostWall.Rules([], [], [], []);
         Assert.Contains("iifname \"br-*\" ip saddr 10.128.0.0/9 goto here\n", rules, StringComparison.Ordinal);
         Assert.Contains("oifname { \"servera0\" } return\n", rules, StringComparison.Ordinal);
         Assert.DoesNotContain("{  }", rules, StringComparison.Ordinal); // nftables refuses an empty set
+    }
+
+    /// <summary>Behind the wall and on that port alone. The internet is open anyway, and its addresses change all the time.</summary>
+    [Fact]
+    public void TheInstallationAtHomeIsOpen()
+    {
+        var linux = LinuxNetworks.Read("dials b.example:8443\nat b.example:8443 192.168.1.20\nat b.example:8443 2001:db8:0:7::5\nat b.example:8443 203.0.113.9\nat c.example:443 10.0.0.1\ndials a.example:443\ndials d.example:99999\nwhole")!;
+        Assert.Equal([("b.example:8443", 8443, 3), ("a.example:443", 443, 0)], linux.Dials.Select(d => (d.Name, d.Port, d.At.Count)));
+        var rules = HostWall.Rules([], [], [IPNetwork.Parse("2001:db8:0:7::/64")], linux.Dials);
+        Assert.Contains("""
+                oifname "br-*" ip daddr 10.128.0.0/9 return
+                # The installation this PC is a server of.
+                ip daddr 192.168.1.20 tcp dport 8443 return
+                ip6 daddr 2001:db8:0:7::5 tcp dport 8443 return
+                ip daddr { 10.0.0.0/8,
+            """.ReplaceLineEndings("\n"), rules, StringComparison.Ordinal);
+        Assert.DoesNotContain("203.0.113.9", rules, StringComparison.Ordinal);
+        Assert.DoesNotContain("installation", HostWall.Rules([], [], [], [new("a.example:443", 443, [IPAddress.Parse("203.0.113.9")])]), StringComparison.Ordinal);
     }
 }
 
 /// <summary>The question itself, asked by the shell that comes with Git, with stand-ins for Docker and the kernel's rules.</summary>
 public class LinuxNetworksCommandTests
 {
-    private static LinuxNetworks? Ask(string docker, string rules = "", string nft = "return 1")
+    private static LinuxNetworks? Ask(string docker, string rules = "", string nft = "return 1", string[]? joining = null, string root = "/nowhere")
     {
         var bash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe");
         Assert.SkipUnless(File.Exists(bash), "Git for Windows is not here");
         using var shell = Process.Start(new ProcessStartInfo(bash, "-s") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
-        shell.StandardInput.Write($"timeout() {{ shift; \"$@\"; }}\ndocker() {{ {docker}; }}\niptables-save() {{ echo '{rules}'; }}\nnft() {{ {nft}; }}\n{LinuxNetworks.Command}");
+        shell.StandardInput.Write($"timeout() {{ shift; \"$@\"; }}\ndocker() {{ {docker}; }}\niptables-save() {{ echo '{rules}'; }}\nnft() {{ {nft}; }}\ngetent() {{ case $2 in *.gone) return 2;; *) echo \"192.168.1.20 STREAM $2\"; echo \"192.168.1.20 DGRAM\";; esac; }}\n{LinuxNetworks.Command(joining, root)}");
         shell.StandardInput.Close();
         return LinuxNetworks.Read(shell.StandardOutput.ReadToEnd());
     }
@@ -163,6 +181,25 @@ public class LinuxNetworksCommandTests
     {
         var linux = Ask(Docker, nft: "echo 'oifname != \"br-7d283a5a45ad\" ip saddr 10.200.0.0/24 masquerade'")!;
         Assert.Equal((true, false), (linux.Stands, linux.Cleared));
+    }
+
+    /// <summary>What it was joined with, and where it followed one that moved. One in the mesh is not behind the wall.</summary>
+    [Fact]
+    public void ItSaysWhereItsAgentDials()
+    {
+        var root = Directory.CreateTempSubdirectory("servera-dials ").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "opt", "servera"));
+            Directory.CreateDirectory(Path.Combine(root, "var", "lib", "servera"));
+            File.WriteAllText(Path.Combine(root, "opt", "servera", ".env"), "SERVERA_SERVER_URL=wss://a.example/api/agent/connect\nSERVERA_NODE_TOKEN=x\n");
+            File.WriteAllText(Path.Combine(root, "var", "lib", "servera", "server-url.json"), "{\"url\": \"ws://10.127.0.2:51880/api/agent/connect\", \"fallback\":\"wss://b.gone:8443/api\"}");
+            string[] Dials(params string[] joining) => [.. Ask("return 1", joining: joining, root: root.Replace('\\', '/'))!.Dials.Select(d => $"{d.Name} {string.Join(' ', d.At)}")];
+            Assert.Equal(["a.example:443 192.168.1.20", "b.gone:8443 "], Dials().Order());
+            Assert.Equal(["a.example:443 192.168.1.20", "b.gone:8443 ", "c.example:80 192.168.1.20"], Dials("http://c.example", "https://a.example", "https://x.example/$(touch gone)", "'; exit 1; '").Order());
+            Assert.Empty(Ask("return 1")!.Dials);
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     [Theory]

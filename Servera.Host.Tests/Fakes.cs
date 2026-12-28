@@ -13,6 +13,12 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     public bool HasServera, HasEnv, Moving, Installs = true;
     /// <summary>Where its agent dials, once Servera has moved away.</summary>
     public string? Dials;
+    /// <summary>Whether the join command ends well, what it prints, whether one goes on without the helper, and whether the agent was ever let in.</summary>
+    public bool Joins = true, GoesOnAlone, LetIn;
+    public string Says = "";
+    public string? Joined;
+    /// <summary>Where the installation elsewhere is, for whoever asks with its address or was joined with it.</summary>
+    public string At = "";
     public int Holds, Installed;
     /// <summary>The rules that hold, the ones systemd puts up at a start, and Docker's networks as the script says them; null while it does not answer.</summary>
     public string? Wall, KeptWall, Nets = "";
@@ -47,7 +53,8 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
         script.Contains("cat > $slice.new", StringComparison.Ordinal) ? "limit" : script.Contains("MemTotal", StringComparison.Ordinal) ? "room"
         : script.Contains("cat > $f.new", StringComparison.Ordinal) ? "wall up" : script == "nft delete table inet servera_wall\n" ? "wall down" : script.Contains("docker network ls --quiet --filter driver=bridge)", StringComparison.Ordinal) ? "networks"
         : script.Contains("is-system-running", StringComparison.Ordinal) ? "started" : script.Contains("systemctl poweroff", StringComparison.Ordinal) ? "power off"
-        : script.Contains("servera-setup", StringComparison.Ordinal) ? "install" : script.Contains("/healthz", StringComparison.Ordinal) ? "health"
+        : script.Contains(" --join", StringComparison.Ordinal) ? "join" : script.Contains("systemd-run", StringComparison.Ordinal) ? "install"
+        : script.Contains("servera-setup", StringComparison.Ordinal) ? "follow" : script.Contains("connected to control plane", StringComparison.Ordinal) ? "let in" : script.Contains("/healthz", StringComparison.Ordinal) ? "health"
         : script.Contains("mover.json", StringComparison.Ordinal) ? "look" : script.Contains("SETUP_TOKEN", StringComparison.Ordinal) ? "token" : script.StartsWith("cat ", StringComparison.Ordinal) ? "file" : throw new InvalidOperationException(script);
 
     private Ran Make()
@@ -86,13 +93,20 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
                 line?.Invoke("\u001b[1mPulling Servera\u001b[0m");
                 if (!Installs) return new(1, "");
                 return Good(HasServera = HasEnv = true);
+            case "join":
+                Joined = input;
+                (HasEnv, Dials) = (true, "wss://home.example/api/agent/connect");
+                line?.Invoke(Says);
+                return Joins ? Good() : new(1, "");
+            case "follow": return GoesOnAlone ? Good() : new(1, "");
+            case "let in": return LetIn ? Good() : new(1, "");
             case "room": return RoomFails ? Good("cores 12\n") : Good($"cores {Cores}\nmemory {MemoryMB * 1024}\nused {UsedMB * 1024}\nwhole\n");
             case "limit" when LimitFails: return new(1, "");
             case "limit" when LimitCutOff: return Good();
             case "limit":
                 Slice = input;
                 return Good("whole\n");
-            case "networks": return Good($"name 10.255.255.254\n{(Wall == null ? "" : "stands\n")}{(Nets == null ? "" : $"docker\n{Nets}\n")}{(Cleared ? "cleared\n" : "")}whole\n");
+            case "networks": return Good($"name 10.255.255.254\n{(Wall == null ? "" : "stands\n")}{(Nets == null ? "" : $"docker\n{Nets}\n")}{(Cleared ? "cleared\n" : "")}{(input.Contains("https://home.example", StringComparison.Ordinal) || Dials?.Contains("home.example", StringComparison.Ordinal) == true ? $"dials home.example:443\n{At}" : "")}whole\n");
             case "wall up" or "wall down" when WallFails: return new(1, "", "Error: Could not process rule");
             case "wall up" when WallCutOff: return Good();
             case "wall up":
@@ -100,7 +114,7 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
                 return Good("whole\n");
             case "wall down": return Good((Wall = null) == null);
             case "health": return HasServera ? Good("{\"version\":\"1\"}\n") : new(1, "");
-            case "look": return Good((HasEnv ? "there\n" + (Dials == null ? "" : $"SERVERA_SERVER_URL={Dials}\nSERVERA_INSTALLATION_URL=https://k7f3q.servera.run\nSERVERA_NODE_ID={Guid.Empty}\n") : "") + (Moving ? "moving\n" : "") + "whole\n");
+            case "look": return Good((HasEnv ? "there\n" + (Dials == null ? "" : $"SERVERA_SERVER_URL={Dials}\n" + (Dials.StartsWith("http:", StringComparison.Ordinal) ? $"SERVERA_INSTALLATION_URL=https://k7f3q.servera.run\nSERVERA_NODE_ID={Guid.Empty}\n" : "")) : "") + (Moving ? "moving\n" : "") + "whole\n");
             case "token": return Good("0123456789abcdef0123456789abcdef\n");
             default: return Good("SERVERA_SECRET_KEY=secret\n");
         }
