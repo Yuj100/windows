@@ -35,6 +35,7 @@ internal sealed partial class MapPainter : IDisposable
     private readonly bool _dark;
     private readonly float _dpi;
     private readonly Dictionary<Guid, CardText> _texts = [];
+    private readonly Dictionary<(bool Strong, bool Wraps, bool Middle), CanvasTextFormat> _formats = [];
     private readonly Dictionary<Guid, CanvasCachedGeometry> _pulses = [];
     private readonly Dictionary<(string, int), CanvasRenderTarget> _pictures = [];
     private readonly CanvasRenderTarget _shadow, _shadowNear;
@@ -317,21 +318,26 @@ internal sealed partial class MapPainter : IDisposable
 
     private static bool Cut(CanvasTextLayout text) => text.LineMetrics.Any(line => line.IsTrimmed);
 
-    private CanvasTextLayout LayOut(string text, double size, bool strong, float width, int lines, bool middle = false)
+    private CanvasTextLayout LayOut(string text, double size, bool strong, float width, int lines, bool middle = false) =>
+        new(_device, text, Format(size, strong, lines > 1, middle), width, (float)(size * 1.22 * lines + 0.5));
+
+    /// <summary>How a line is written. Each of these opens the typeface's file, so there are few, and only their size changes.</summary>
+    private CanvasTextFormat Format(double size, bool strong, bool wraps, bool middle)
     {
-        using var format = new CanvasTextFormat
+        if (!_formats.TryGetValue((strong, wraps, middle), out var format))
         {
-            FontFamily = "Segoe UI Variable Text",
-            FontSize = (float)size,
-            FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
-            WordWrapping = lines > 1 ? CanvasWordWrapping.Wrap : CanvasWordWrapping.NoWrap,
-            TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
-            TrimmingSign = CanvasTrimmingSign.Ellipsis,
-            HorizontalAlignment = middle ? CanvasHorizontalAlignment.Center : CanvasHorizontalAlignment.Left,
-            LineSpacing = (float)(size * 1.22),
-            LineSpacingBaseline = (float)(size * 0.96),
-        };
-        return new CanvasTextLayout(_device, text, format, width, (float)(size * 1.22 * lines + 0.5));
+            _formats[(strong, wraps, middle)] = format = new CanvasTextFormat
+            {
+                FontFamily = Look.Text.InterFile,
+                FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
+                WordWrapping = wraps ? CanvasWordWrapping.Wrap : CanvasWordWrapping.NoWrap,
+                TrimmingGranularity = CanvasTextTrimmingGranularity.Character,
+                TrimmingSign = CanvasTrimmingSign.Ellipsis,
+                HorizontalAlignment = middle ? CanvasHorizontalAlignment.Center : CanvasHorizontalAlignment.Left,
+            };
+        }
+        (format.FontSize, format.LineSpacing, format.LineSpacingBaseline) = ((float)size, (float)(size * 1.22), (float)(size * 0.96));
+        return format;
     }
 
     private CanvasCachedGeometry? Pulse(CardFace face)
@@ -434,6 +440,7 @@ internal sealed partial class MapPainter : IDisposable
         Release(_quiet);
         Release(_lit);
         foreach (var text in _texts.Values) Release(text);
+        foreach (var format in _formats.Values) format.Dispose();
         foreach (var pulse in _pulses.Values) pulse.Dispose();
         foreach (var picture in _pictures.Values) picture.Dispose();
         _tile?.Dispose();

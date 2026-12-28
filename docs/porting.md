@@ -18,7 +18,7 @@ too: text, screen readers, touch, scaling and the window's own controls come wit
 
 | For | Suggested |
 |---|---|
-| The title bar | The SDK's `TitleBar`, with the content extended into it |
+| The title bar | The SDK's `TitleBar`, with the content extended into it. It holds our bar and nothing else (`Servera/Frame/Bar.cs`) |
 | The project's map, charts, log lines | [Win2D](https://learn.microsoft.com/windows/apps/develop/win2d/). The map is here (`Servera/Map/`) and moves smoothly with 50 services |
 | The terminal and the code editors | [xterm.js](https://github.com/xtermjs/xterm.js) and [CodeMirror](https://codemirror.net) in WebView2, as the dashboard uses them |
 | The tray | `Shell_NotifyIcon`, or [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon). WinUI has none of its own |
@@ -224,8 +224,8 @@ lower case for the same, so a line of `.gitignore` keeps a file back in either; 
   dialogs, text size, high contrast, how text is selected and pasted.
 - A colour can depend on what it lies on. `onPane` is for a pane, the grey box; `onOver` for everything that floats: dialogs,
   menus of our own, notes, the tray's panel; `onOverPane` for a pane inside one of those.
-- The typeface is Inter, shipped with the app, and Consolas for code, as on the dashboard. Sizes are in the tokens; how much
-  closer large text stands is in `Servera/Design/Type.swift`.
+- The typeface is Inter, shipped with the app (`Servera/Look/Text.cs`), and Consolas for code, as on the dashboard. Sizes are
+  in the tokens; how much closer large text stands is in `Servera/Design/Type.swift`.
 - Words for states, and how times, sizes and counts are written, come from `shared/words.json`. It carries
   cases to test yours against, as the other apps do.
 - Icons are [Lucide](https://lucide.dev). The logos of databases, Docker and nginx come with the app, from the dashboard's
@@ -255,7 +255,7 @@ What would change something is refused, so signing in, deploys and drops need
 virtual machine.
 
 A debug build should take arguments that open any place (`-demo`, `-at "/projects/storefront?service=api&tab=logs"`,
-`-dark`), as the other apps do. They make pictures for a pull request quick. Here already: `-at /projects/analytics`,
+`-dark`), as the other apps do. They make pictures for a pull request quick. Here already: `-at /projects/analytics/logs`,
 `-dark` and `-light`, and for the map `-services 50`, `-scaling 1.5` and `-measure <file>`, which moves and zooms it for
 half a minute and writes down how long the frames took. Measure a release build: `-c Release -p:Measure=true`.
 
@@ -274,7 +274,7 @@ half a minute and writes down how long the frames took. Measure a release build:
 ## In which order
 
 1. **The frame, on the demo:** a window with the bar, the projects, a project's map, the pages of a service, light and
-   dark. This is the first pull request, by one person.
+   dark. By one person, in parts: the map, the bar and the projects are here, the pages follow.
 2. **A real installation:** signing in, several installations, live changes, redeploy and rollback, logs, variables,
    settings with their changes.
 3. **What a PC adds:** the tray and its toasts, `servera:` links, several windows, dropping a folder.

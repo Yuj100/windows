@@ -1,26 +1,25 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Servera.Core.Map;
 using Servera.Core.Model;
-using Servera.Map;
+using Servera.Frame;
+using Servera.Look;
 
 namespace Servera;
 
-/// <summary>The window: for now a project's map, on the demo.</summary>
+/// <summary>A window on an installation: for now the demo.</summary>
 internal sealed partial class MainWindow : Window
 {
-    /// <summary>The bar's height. It is not here yet, but the map leaves its room.</summary>
-    private const double Bar = 56;
-
     private readonly Arguments _arguments;
-    private readonly Grid _root = new();
-    private readonly DemoClient _client = new();
+    private readonly Installation _installation = new();
+    private readonly Route _route;
+    private readonly WideFrame _frame;
 
     public MainWindow(Arguments arguments)
     {
         _arguments = arguments;
+        _route = new(arguments.At is { } at ? Place.Of(at) : null);
+        _frame = new(_installation, _route, arguments);
         Title = "Servera";
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -30,30 +29,47 @@ internal sealed partial class MainWindow : Window
             presenter.PreferredMinimumHeight = 520;
             if (arguments.Measure != null) presenter.Maximize();
         }
-        if (arguments.Dark is { } dark) _root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-        Content = _root;
-        _root.Loaded += async (_, _) => await Open();
+        Content = _frame;
+        SetTitleBar(_frame.TitleBar);
+        Wear();
+        _frame.ActualThemeChanged += (_, _) => Dress();
+        _frame.Loaded += async (_, _) => await Open();
+        Kept.Changed += Wear;
+        Closed += (_, _) => Kept.Changed -= Wear;
     }
 
     private async Task Open()
     {
-        var scene = await _client.Scene(_arguments.At?.Split('/').LastOrDefault() ?? "storefront", _arguments.Services);
-        var map = new MapView(scene, Dark, _arguments.Scaling) { Room = new(24, Bar + 32, 24, 92) };
         Dress();
-        _root.ActualThemeChanged += (_, _) => { map.Dark = Dark; Dress(); };
-        _root.Children.Add(map);
+        await _installation.Load();
+        // As in the other apps' demo, a project can be called by its name.
+        if (_arguments.At?.Split('/') is ["", "projects", var name, .. var rest] && _installation.Projects.FirstOrDefault(one => one.Name == name) is { } project)
+        {
+            _route.Go(Place.Of(string.Join('/', ["/projects", project.Id.ToString(), .. rest]))!);
+        }
+        _frame.Bar.Refresh();
+        await _frame.Show();
 #if DEBUG || MEASURE
-        if (_arguments.Measure is { } file) { await map.Measure(file, _arguments); Close(); }
+        if (_arguments.Measure is { } file && _frame.Map is { } map) { await map.Measure(file, _arguments); Close(); }
 #endif
     }
 
-    private bool Dark => _root.ActualTheme == ElementTheme.Dark;
+    /// <summary>Light, dark, or as Windows is.</summary>
+    private void Wear()
+    {
+        var dark = _arguments.Dark ?? Kept.Now.Appearance switch { Appearance.Light => false, Appearance.Dark => true, _ => (bool?)null };
+        _frame.RequestedTheme = dark switch { true => ElementTheme.Dark, false => ElementTheme.Light, _ => ElementTheme.Default };
+    }
 
-    /// <summary>The window's own buttons lie on the map.</summary>
+    /// <summary>The colours of what is in the window, and of its own buttons, which lie on the page.</summary>
     private void Dress()
     {
+        Inks.Wear(_frame.ActualTheme == ElementTheme.Dark);
+        _frame.Dress();
         var bar = AppWindow.TitleBar;
         (bar.ButtonBackgroundColor, bar.ButtonInactiveBackgroundColor) = (Colors.Transparent, Colors.Transparent);
-        bar.ButtonForegroundColor = Dark ? Colors.White : Colors.Black;
+        (bar.ButtonForegroundColor, bar.ButtonInactiveForegroundColor) = (Inks.Colour("fg"), Inks.Colour("fg-subtle"));
+        (bar.ButtonHoverForegroundColor, bar.ButtonHoverBackgroundColor) = (Inks.Colour("fg"), Inks.Colour("surface-2"));
+        (bar.ButtonPressedForegroundColor, bar.ButtonPressedBackgroundColor) = (Inks.Colour("fg"), Inks.Colour("surface-3"));
     }
 }

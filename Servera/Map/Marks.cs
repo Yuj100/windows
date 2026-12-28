@@ -1,4 +1,10 @@
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Servera.Core;
 using Servera.Core.Map;
+using Servera.Look;
 
 namespace Servera.Map;
 
@@ -32,6 +38,23 @@ internal static class Marks
         CardMark.Repository => """<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>""",
         _ => """<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>""",
     };
+
+    /// <summary>The same for a page.</summary>
+    public static FrameworkElement Shown(CardMark mark, double size, Ground on = Ground.Page)
+    {
+        if (Logo(mark) is not { } svg) return new Grid { Width = size, Height = size, Children = { Icons.Drawn(Icon(mark), size * 0.75, Inks.Of("fg", on)) } };
+        var picture = new SvgImageSource();
+        var image = new Image { Source = picture, Width = size, Height = size };
+        image.Loaded += (_, _) => Draw();
+        return image;
+
+        // As many points as it fills on this screen: one that is made smaller afterwards is jagged.
+        void Draw()
+        {
+            picture.RasterizePixelWidth = picture.RasterizePixelHeight = Math.Round(size * image.XamlRoot.RasterizationScale);
+            _ = picture.SetSourceAsync(new MemoryStream(Encoding.UTF8.GetBytes(svg)).AsRandomAccessStream());
+        }
+    }
 
     /// <summary>An icon as a picture of its own, its lines in a colour.</summary>
     public static string Drawn(string icon, uint argb) =>
