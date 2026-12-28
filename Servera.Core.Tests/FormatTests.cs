@@ -8,5 +8,7 @@ public class FormatTests
         var format = Shared.Words.GetProperty("format");
         foreach (var one in format.GetProperty("bytes").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Bytes(one.GetProperty("bytes").GetInt64()));
         foreach (var one in format.GetProperty("count").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Count(one.GetProperty("value").GetInt64()));
+        var now = DateTimeOffset.UtcNow;
+        foreach (var one in format.GetProperty("ago").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Ago(now.AddSeconds(-one.GetProperty("seconds").GetInt64()), now));
     }
 }

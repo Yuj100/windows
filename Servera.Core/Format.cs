@@ -21,6 +21,30 @@ public static class Format
     /// <summary>"1,234".</summary>
     public static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>How long ago, rounded down: "48 min ago", "yesterday"; after a month the date.</summary>
+    public static string Ago(DateTimeOffset at, DateTimeOffset now)
+    {
+        var past = now - at;
+        if (past < TimeSpan.FromMinutes(1)) return "just now";
+        if (past < TimeSpan.FromHours(1)) return $"{(int)past.TotalMinutes} min ago";
+        if (past < TimeSpan.FromDays(1)) return $"{(int)past.TotalHours} hr ago";
+        if (past < TimeSpan.FromDays(2)) return "yesterday";
+        return past < TimeSpan.FromDays(30) ? $"{(int)past.TotalDays} days ago" : at.LocalDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// When something happened, after what happened: "at 14:02", "yesterday around 14:02", "on 12 December at 14:02". A line
+    /// never breaks before the time.
+    /// </summary>
+    public static string At(DateTimeOffset at, DateTimeOffset now, bool about = false)
+    {
+        DateTime then = at.LocalDateTime, today = now.LocalDateTime.Date;
+        var clock = $"{(about ? "around" : "at")}\u00A0{then.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+        if (then.Date == today) return clock;
+        if (then.Date == today.AddDays(-1)) return $"yesterday {clock}";
+        return $"on {then.ToString(then.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.InvariantCulture)} {clock}";
+    }
+
     /// <summary>One decimal below ten, and none that is a zero.</summary>
     private static string Trim(double value)
     {

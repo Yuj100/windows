@@ -23,9 +23,9 @@ public sealed record CardFace(Guid Id, string Name, CardMark Mark, Word Word, Ca
     public static CardFace Of(CanvasService item, IReadOnlyList<double>? pulse = null)
     {
         var state = item.State ?? new("none", null, null, null);
-        var word = state.Doing is { } doing ? Words.Deployment(doing) : Words.Service(state.Is);
+        var word = state.Word;
         return new(
-            item.Service.Id, item.Service.Name, MarkOf(item), word, LineOf(item, state, word), !word.Busy && state.Is is "none" or "stopped",
+            item.Service.Id, item.Service.Name, MarkOf(item.Service.Kind, item.Service.Template, item.Service.Icon, item.Config?.Source?.Type, item.Config?.Source?.Image), word, LineOf(item, state, word), !word.Busy && state.Is is "none" or "stopped",
             item.Volumes is [var disk, ..] ? disk.Name ?? "Volume" : null, state.Serves ? pulse : null);
     }
 
@@ -53,15 +53,13 @@ public sealed record CardFace(Guid Id, string Name, CardMark Mark, Word Word, Ca
     }
 
     /// <summary>As the dashboard's <c>ServiceIcon</c> chooses it: a known name's logo, else what its source is.</summary>
-    private static CardMark MarkOf(CanvasService item)
+    public static CardMark MarkOf(string kind, string? template, string? icon, string? source, string? image)
     {
-        var service = item.Service;
-        if (service.Kind == "bucket") return CardMark.Bucket;
-        if ((Logo(service.Template) ?? Logo(service.Icon)) is { } known) return known;
-        var source = item.Config?.Source;
-        if (source?.Type == "image" && (source.Image ?? "").ToLowerInvariant().Split('@')[0].Split(':')[0].Split('/').Select(ImageLogo).FirstOrDefault(mark => mark != null) is { } logo) return logo;
-        if (service.Kind == "database") return CardMark.Database;
-        return source?.Type switch
+        if (kind == "bucket") return CardMark.Bucket;
+        if ((Logo(template) ?? Logo(icon)) is { } known) return known;
+        if (source == "image" && (image ?? "").ToLowerInvariant().Split('@')[0].Split(':')[0].Split('/').Select(ImageLogo).FirstOrDefault(mark => mark != null) is { } logo) return logo;
+        if (kind == "database") return CardMark.Database;
+        return source switch
         {
             "repo" => CardMark.Repository,
             "image" => CardMark.Docker,

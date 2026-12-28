@@ -44,6 +44,10 @@ public sealed record ServiceState(string Is, string? Doing, bool? LastFailed, bo
     /// <summary>Whoever uses it gets an answer.</summary>
     [JsonIgnore]
     public bool Serves => Is is "online" or "scheduled" or "idle" or "asleep";
+
+    /// <summary>What a newer deployment is doing, or how the service is.</summary>
+    [JsonIgnore]
+    public Word Word => Doing is { Length: > 0 } doing ? Words.Deployment(doing) : Words.Service(Is);
 }
 
 public sealed record Domain(string Hostname, string? Kind, DomainDns? Dns)
@@ -64,12 +68,11 @@ public sealed record Observed(IReadOnlyList<ObservedLine>? Series);
 
 public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 
-public sealed record ProjectSummary(Guid Id, string Name, IReadOnlyList<EnvironmentSummary>? Environments);
-
-public sealed record EnvironmentSummary(Guid Id, string Name);
-
 [JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Canvas))]
 [JsonSerializable(typeof(Observed))]
 [JsonSerializable(typeof(IReadOnlyList<ProjectSummary>))]
+[JsonSerializable(typeof(Need))]
+[JsonSerializable(typeof(Fact))]
+[JsonSerializable(typeof(Me))]
 public sealed partial class Answers : JsonSerializerContext;
