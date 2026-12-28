@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 
 namespace Servera.Host;
@@ -15,6 +17,8 @@ public interface IPc
     /// <summary>What <c>/healthz</c> at this PC's port says; null when nothing answers there.</summary>
     Task<string?> Health(int port);
     long FreeBytes(string folder);
+    /// <summary>Its own addresses in the networks it is in now, each with the length of the network's prefix.</summary>
+    IReadOnlyList<(IPAddress Address, int Bits)> Addresses();
     /// <summary>Keeps the PC from sleeping by itself. The person can still close the lid.</summary>
     void KeepAwake(bool on);
 }
@@ -37,6 +41,17 @@ public sealed partial class Pc : IPc, IDisposable
             return answer.IsSuccessStatusCode ? await answer.Content.ReadAsStringAsync() : null;
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return null; }
+    }
+
+    public IReadOnlyList<(IPAddress Address, int Bits)> Addresses()
+    {
+        var found = new List<(IPAddress, int)>();
+        foreach (var one in NetworkInterface.GetAllNetworkInterfaces().Where(i => i.OperationalStatus == OperationalStatus.Up))
+        {
+            try { found.AddRange(one.GetIPProperties().UnicastAddresses.Select(a => (a.Address, a.PrefixLength))); }
+            catch (NetworkInformationException) { } // it has just gone
+        }
+        return found;
     }
 
     // Ports
@@ -85,8 +100,8 @@ public sealed partial class Pc : IPc, IDisposable
                 {
                     var one = table.AsSpan(4 + i * row, row);
                     if (BinaryPrimitives.ReadUInt16BigEndian(one[number..]) != port) continue;
-                    var at = new System.Net.IPAddress(one.Slice(address, length));
-                    if (System.Net.IPAddress.IsLoopback(at) || at.Equals(System.Net.IPAddress.Any) || at.Equals(System.Net.IPAddress.IPv6Any)) return BitConverter.ToInt32(one[owner..]);
+                    var at = new IPAddress(one.Slice(address, length));
+                    if (IPAddress.IsLoopback(at) || at.Equals(IPAddress.Any) || at.Equals(IPAddress.IPv6Any)) return BitConverter.ToInt32(one[owner..]);
                 }
                 break;
             }
