@@ -19,7 +19,7 @@ request of its own:
 
 1. **What may be done and when:** `Servera.Core/Host`, with tests. It needs no WSL, so CI runs them.
 2. **The helper,** `Servera.Host`: make, hold, look after, stop and remove. It does not install WSL yet, but says what to type.
-3. **[The wall](#the-wall),** and after it [the limits](#how-much-it-may-take).
+3. **[The wall](#the-wall) and [the limits](#how-much-it-may-take).**
 4. **Joining** as a server of another installation, and moving away.
 5. **The screens,** once the frame ([#1](https://github.com/servera-build/windows/issues/1)) is there. **Publish** comes only
    after the wall was tried with a real Servera.
@@ -119,7 +119,7 @@ decide things without touching a machine, and are carried over to `Servera.Core/
    no Windows drives and no Windows programs from the first start on. WSL leaves an empty folder in the Start menu, which the
    helper takes away at the end.
 5. Make the distribution, and write a mark outside it, before it first runs, that says that it holds an installation.
-6. Hold it open, put up [the wall](#the-wall) and set [the limit](#how-much-it-may-take), which the helper does not do yet.
+6. Hold it open, set [the limit](#how-much-it-may-take) and put up [the wall](#the-wall).
 7. As root inside, in a systemd unit, so that it outlives the call that started it. The unit does not hold the distribution
    open, so start the `sleep infinity` above first, and expect to find an installation that was cut off halfway:
 
@@ -155,6 +155,7 @@ can do. `serve` in one terminal is the helper; everything else asks it from anot
 ServeraHost install --disk 100
 ServeraHost status
 ServeraHost reach on
+ServeraHost resize --memory 4
 ServeraHost stop
 ServeraHost remove
 ```
@@ -229,10 +230,29 @@ does not know what WSL is: *An app that breaks out of Servera could reach your f
 
 ## How much it may take
 
-A memory limit on a slice of our own, `servera.slice`, which Docker puts its containers in (`cgroup-parent`). Not on
-`system.slice`: tried on WSL 2.7.3, all distributions share one tree of cgroups, so a limit there would hold for the others too.
-The slice was tried with one container so far. The dashboard shows such a limit since
+Servera has a slice of its own in systemd, `servera.slice`, with a limit for memory and processors (`HostLimit.cs`). Docker puts
+every container in it (`cgroup-parent`). Not on `system.slice`: tried on WSL 2.7.3, all distributions share one tree of cgroups, so
+a limit there would hold for the others too. The dashboard shows the limit as the server's memory since
 [servera#275](https://github.com/servera-build/servera/pull/275).
+
+- **How much:** what the person gave it. Where they did not say, or WSL has no more than that, it is three quarters of what WSL
+  has. The status says when Servera has less than it was given.
+- **No swap.** It is WSL's, and shared as well. Tried with a limit of 300 MB: with swap, a program that wanted 900 MB got them all,
+  739 MB of that on the disk, and another one in the slice had to wait for 0.8 seconds. Without, Linux ended it after 0.2 seconds
+  and the other one noticed nothing.
+- **Processors as a set** (`AllowedCPUs`), not as a share of their time. Programs see how many they have, and so does the dashboard.
+- **Docker and containerd are in it too.** The files of the images they unpack stay in memory. After a first build, 3 GB of them
+  were outside of the limit. In it, they make room for what runs. The memory of WSL can still fill up with files of others, and
+  then it dropped a new connection from Windows now and then: its kernel did not find 512 KB in one piece.
+- **Before Docker.** The installer leaves an `/etc/docker/daemon.json` alone that is there already. So the helper writes it first,
+  with the installer's own four settings. When those change in `install.sh`, they have to change in `LinuxScripts.cs`.
+- **Changed while it runs,** with `ServeraHost resize`. Nothing is restarted. Less than what is in use is refused, as Linux
+  would end programs until the rest fits. The disk cannot be changed yet.
+
+Tried with a whole Servera (v0.1.0-rc.58) and a limit of 2 GB: an app that took ever more was ended after two seconds. The dashboard
+answered all the while, no other container was touched, and PostgreSQL had every row. Linux ends the program that has the most
+memory, though, and that can be a database. Another distribution that reloaded its systemd, stopped and started did not change the
+limit.
 
 ## Keeping it up
 

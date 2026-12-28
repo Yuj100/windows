@@ -83,6 +83,48 @@ internal static class LinuxScripts
     /// <summary>What systemd puts up stays: the next start has the wall until the helper opens it.</summary>
     public const string WallDown = $"nft delete table inet {HostWall.Table}";
 
+    /// <summary>
+    /// Servera's limit (<see cref="HostShare"/>), at once where it runs already. Docker is told of the slice before it is there: the
+    /// installer leaves settings alone that it finds, so its own four are here too. Where Docker has others, no container would be in
+    /// the slice, and that is a failure. Docker and containerd are in it themselves: the files of the images they unpack stay in
+    /// memory, and after one build those alone were 3 GB outside of the limit.
+    /// </summary>
+    public static string Limit(HostShare share) => $$"""
+        set -e
+        slice=/etc/systemd/system/{{HostShare.Slice}} docker=/etc/docker/daemon.json
+        cat > $slice.new <<'UNIT'
+        {{share.Unit}}
+        UNIT
+        mv $slice.new $slice
+        mkdir -p /etc/docker
+        cat > $docker.new <<'DOCKER'
+        {
+          "cgroup-parent": "{{HostShare.Slice}}",
+          "live-restore": true,
+          "log-driver": "json-file",
+          "log-opts": { "max-size": "20m", "max-file": "5" },
+          "default-address-pools": [ { "base": "10.200.0.0/16", "size": 24 } ]
+        }
+        DOCKER
+        if [ -e $docker ]; then rm $docker.new; else mv $docker.new $docker; fi
+        grep -q '"cgroup-parent": "{{HostShare.Slice}}"' $docker
+        for unit in docker containerd; do
+          mkdir -p /etc/systemd/system/$unit.service.d
+          printf '[Service]\nSlice={{HostShare.Slice}}\n' > /etc/systemd/system/$unit.service.d/servera.conf
+        done
+        systemctl daemon-reload
+        if systemctl is-active --quiet {{HostShare.Slice}}; then
+          cd /sys/fs/cgroup/{{HostShare.Slice}}
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            has="$(cat memory.max) $(cat cpuset.cpus)"
+            [ "$has" != "{{share.MemoryMB * 1048576L}} {{share.Processors}}" ] || break
+            sleep 0.5
+          done
+          [ "$has" = "{{share.MemoryMB * 1048576L}} {{share.Processors}}" ]
+        fi
+        echo whole
+        """;
+
     public const string Get = "curl -fsSL --retry 5 --retry-all-errors https://get.servera.build -o /root/servera-get.sh && bash /root/servera-get.sh";
 
     /// <summary>

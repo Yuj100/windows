@@ -17,6 +17,10 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     /// <summary>The rules that hold, the ones systemd puts up at a start, and Docker's networks as the script says them; null while it does not answer.</summary>
     public string? Wall, KeptWall, Nets = "";
     public bool WallFails, WallCutOff, Cleared;
+    /// <summary>What WSL has and Servera uses, and the slice as systemd has it.</summary>
+    public int Cores = 12, MemoryMB = 15800, UsedMB;
+    public string? Slice;
+    public bool RoomFails, LimitFails, LimitCutOff;
     public Action<string>? Before;
 
     private static Ran Good(string text = "") => new(0, text);
@@ -40,7 +44,8 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
     }
 
     private static string Name(string script) =>
-        script.Contains("cat > $f.new", StringComparison.Ordinal) ? "wall up" : script == "nft delete table inet servera_wall\n" ? "wall down" : script.Contains("docker network ls --quiet --filter driver=bridge)", StringComparison.Ordinal) ? "networks"
+        script.Contains("cat > $slice.new", StringComparison.Ordinal) ? "limit" : script.Contains("MemTotal", StringComparison.Ordinal) ? "room"
+        : script.Contains("cat > $f.new", StringComparison.Ordinal) ? "wall up" : script == "nft delete table inet servera_wall\n" ? "wall down" : script.Contains("docker network ls --quiet --filter driver=bridge)", StringComparison.Ordinal) ? "networks"
         : script.Contains("is-system-running", StringComparison.Ordinal) ? "started" : script.Contains("systemctl poweroff", StringComparison.Ordinal) ? "power off"
         : script.Contains("servera-setup", StringComparison.Ordinal) ? "install" : script.Contains("/healthz", StringComparison.Ordinal) ? "health"
         : script.Contains("mover.json", StringComparison.Ordinal) ? "look" : script.Contains("SETUP_TOKEN", StringComparison.Ordinal) ? "token" : script.StartsWith("cat ", StringComparison.Ordinal) ? "file" : throw new InvalidOperationException(script);
@@ -62,7 +67,7 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
 
     private Ran Unregister()
     {
-        (Folder, KeptWall) = (null, null);
+        (Folder, KeptWall, Slice) = (null, null, null);
         return Down();
     }
 
@@ -81,6 +86,12 @@ internal sealed class FakeWsl(HostPlace place) : IWsl
                 line?.Invoke("\u001b[1mPulling Servera\u001b[0m");
                 if (!Installs) return new(1, "");
                 return Good(HasServera = HasEnv = true);
+            case "room": return RoomFails ? Good("cores 12\n") : Good($"cores {Cores}\nmemory {MemoryMB * 1024}\nused {UsedMB * 1024}\nwhole\n");
+            case "limit" when LimitFails: return new(1, "");
+            case "limit" when LimitCutOff: return Good();
+            case "limit":
+                Slice = input;
+                return Good("whole\n");
             case "networks": return Good($"name 10.255.255.254\n{(Wall == null ? "" : "stands\n")}{(Nets == null ? "" : $"docker\n{Nets}\n")}{(Cleared ? "cleared\n" : "")}whole\n");
             case "wall up" or "wall down" when WallFails: return new(1, "", "Error: Could not process rule");
             case "wall up" when WallCutOff: return Good();

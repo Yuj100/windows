@@ -14,7 +14,9 @@ const string Help = """
       ServeraHost serve                         keeps it up; what the task at sign-in runs
       ServeraHost sign-in on|off                that task
       ServeraHost install [--node NAME] [--cpus N] [--memory GB] [--disk GB]
+                                                without --memory, three quarters of what WSL has
       ServeraHost status | start | stop | look
+      ServeraHost resize [--cpus N] [--memory GB]  what all that runs in it may take together; at once
       ServeraHost awake on|off                  whether the PC may sleep by itself meanwhile
       ServeraHost reach on|off                  whether apps reach this PC's own programs and its network; off from the start
       ServeraHost token                         what the owner's account is made with, at http://127.0.0.1:8080/setup
@@ -22,6 +24,8 @@ const string Help = """
 
       --as NAME   another name than Servera, to try it beside one that is there
     """;
+
+const string NotThere = "Servera Host does not run. Start it with: ServeraHost serve";
 
 var words = args.ToList();
 string? Option(string name)
@@ -32,6 +36,7 @@ string? Option(string name)
     words.RemoveRange(at, 2);
     return value;
 }
+int? Number(string name, int otherwise) => Option(name) is not { } text ? otherwise : int.TryParse(text, out var number) ? number : null;
 int Say(string? problem, string fine = "Done.")
 {
     (problem == null ? Console.Out : Console.Error).WriteLine(problem ?? fine);
@@ -46,7 +51,7 @@ async Task<int> Ask(HostRequest request, Func<HostReply, string>? fine = null)
 {
     // Asking the Linux first may take half a minute, twice.
     var reply = await HostPipe.Ask(place.Pipe, request, TimeSpan.FromMinutes(2));
-    if (reply == null) return Say("Servera Host does not run. Start it with: ServeraHost serve");
+    if (reply == null) return Say(NotThere);
     return Say(reply.Error, fine?.Invoke(reply) ?? "Done. How it goes on: ServeraHost status");
 }
 
@@ -58,9 +63,13 @@ switch (words)
         var self = Path.GetFileNameWithoutExtension(Environment.ProcessPath!).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? $"\"{Path.Combine(AppContext.BaseDirectory, "ServeraHost.dll")}\" " : "";
         return Say(SignIn.Add(place.Task, Environment.ProcessPath!, $"{self}serve --as {place.Name}") ?? SignIn.Start(place.Task), "Servera Host starts at every sign-in, and has now.");
     case ["sign-in", "off"]: return Say(SignIn.Remove(place.Task), "Servera Host does not start by itself any more. The one that runs stays.");
+    case ["resize", ..]:
+        if (await HostPipe.Ask(place.Pipe, new() { Call = HostCall.Status }, TimeSpan.FromSeconds(10)) is not { } answer) return Say(NotThere);
+        if (answer.Status?.Size is not { } now) return Say("This PC is not a server");
+        if (Number("--cpus", now.Cpus) is not { } wantedCpus || Number("--memory", now.MemoryGB) is not { } wantedMemory) return Say("--cpus and --memory take a number");
+        return words.Count == 1 ? await Ask(new() { Call = HostCall.Resize, Size = now with { Cpus = wantedCpus, MemoryGB = wantedMemory } }, _ => "Done.") : Say($"What is {words[1]}?");
     case ["install", ..]:
-        int? Number(string name, int otherwise) => Option(name) is not { } text ? otherwise : int.TryParse(text, out var number) ? number : null;
-        var (node, cpus, memory, disk) = (Option("--node") ?? Environment.MachineName, Number("--cpus", 4), Number("--memory", 8), Number("--disk", 100));
+        var (node, cpus, memory, disk) = (Option("--node") ?? Environment.MachineName, Number("--cpus", 4), Number("--memory", 0), Number("--disk", 100));
         if (cpus == null || memory == null || disk == null) return Say("--cpus, --memory and --disk take a number");
         var setup = new HostInstall { NodeName = node, Size = new(cpus.Value, memory.Value, disk.Value) };
         return words.Count == 1 ? await Ask(new() { Call = HostCall.Install, Install = setup }) : Say($"What is {words[1]}?");
