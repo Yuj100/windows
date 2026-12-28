@@ -161,9 +161,14 @@ ServeraHost remove
 ```
 
 Where a Servera is already, `--as Servera-Test` keeps the two apart: another distribution, in `%USERPROFILE%\.servera-test`. The
-ports cannot be shared, and the helper refuses while they are taken. A debug build reads a `dev.json` in that folder, for trying all
-but Servera itself: `linux`, a `.wsl` file in the place of Ubuntu's; `installer`, a command in the place of Servera's; `panelPort`
-and `appsPort`.
+ports cannot be shared, and the helper refuses while they are taken.
+
+**Only one of them may run at a time.** All distributions share the network and the tree of cgroups, and [the wall](#the-wall) and
+[the slice](#how-much-it-may-take) have the same name in each. Two that run would replace each other's rules and limit, and stopping
+one takes the wall from the other until its next look.
+
+A debug build reads a `dev.json` in that folder, for trying all but Servera itself: `linux`, a `.wsl` file in the place of Ubuntu's;
+`installer`, a command in the place of Servera's; `panelPort` and `appsPort`.
 
 Tried like that, with a small Ubuntu and stand-ins for Docker and the installer: a helper ended while it made the Linux and while it
 installed, and a Linux made by hand with the same name.
