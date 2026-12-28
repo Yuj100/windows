@@ -234,8 +234,9 @@ Tried from inside an app, with a whole Servera (v0.1.0-rc.58) that the helper ha
 - **A rule for what arrives in Linux itself.** Without it an app reaches whatever another distribution listens on. Port 53 of
   WSL's name server, `10.255.255.254`, stays open: it is an address in Linux itself.
 - **The installation this PC joined, when it is at home.** Servera's agent is behind the wall too, and has to reach it. So its address
-  is open at its one port, for apps as well, as on the Mac. The helper looks every minute where that is. On the internet it needs no
-  opening, and what goes through the mesh does not come by the wall.
+  is open at its one port, for apps as well, as on the Mac. The helper looks every minute where that is. An address that the
+  installation gave up after a move is closed again. On the internet it needs no opening, and what goes through the mesh does not
+  come by the wall.
 - **Before Docker.** A unit of systemd puts it up, which Docker's start waits for. `nft` comes with Docker, so the unit is there
   before the installer runs. Tried: an app that asked for the router ten times a second did not get through once, not while Docker
   restarted and not after a start.

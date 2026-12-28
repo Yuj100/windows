@@ -202,6 +202,30 @@ public class LinuxNetworksCommandTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    /// <summary>As its agent has it (<c>loadServerURLs</c>): the old name is given up while the server is the one that was joined with it.</summary>
+    [Theory]
+    [InlineData("https://old.example", "\"envOff\":true,", "new.example:443")]
+    [InlineData("https://old.example", "\"envOff\": true,", "new.example:443")]
+    [InlineData("https://old.example", "", "new.example:443 old.example:443")]
+    [InlineData("https://old.example", "\"envOff\":false,", "new.example:443 old.example:443")]
+    [InlineData("https://other.example", "\"envOff\":true,", "new.example:443 other.example:443")]
+    [InlineData("https://old.example.org", "\"envOff\":true,", "new.example:443 old.example.org:443")]
+    [InlineData("https://new.example", "\"envOff\":true,", "new.example:443")]
+    public void AnAddressThatWasGivenUpIsNotDialled(string joined, string off, string dials)
+    {
+        var root = Directory.CreateTempSubdirectory("servera-dials ").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "opt", "servera"));
+            Directory.CreateDirectory(Path.Combine(root, "var", "lib", "servera"));
+            var was = joined == "https://new.example" ? "new" : "old";
+            File.WriteAllText(Path.Combine(root, "opt", "servera", ".env"), $"SERVERA_SERVER_URL={joined.Replace("https:", "wss:", StringComparison.Ordinal)}/api/agent/connect\nSERVERA_NODE_TOKEN=x\n");
+            File.WriteAllText(Path.Combine(root, "var", "lib", "servera", "server-url.json"), $"{{\"url\":\"wss://new.example/api/agent/connect\",\"envAtWrite\":\"wss://{was}.example/api/agent/connect\",{off}\"at\":\"2026-12-28T10:00:00Z\"}}");
+            Assert.Equal(dials, string.Join(' ', Ask("return 1", root: root.Replace('\\', '/'))!.Dials.Select(d => d.Name).Order()));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData("return 1")]
     [InlineData("case $2 in ls) echo 7d283a5a45ad;; *) return 1;; esac")]

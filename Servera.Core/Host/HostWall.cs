@@ -20,7 +20,9 @@ public sealed partial record LinuxNetworks(IReadOnlyList<string>? Bridges, IRead
     /// Run as root inside: says what <see cref="Read"/> reads, and changes nothing. docker0 is among them: Servera installs the
     /// packages of functions there. The Docker of another distribution has the same one, so its rules say nothing of ours. Docker
     /// writes them with iptables, or with nftables into a table of its own. A server dials what it was joined with, and where it
-    /// followed an installation that moved.
+    /// followed an installation that moved. Once that one gave its old name up (<c>envOff</c>), what it was joined with is never
+    /// dialled again and may be somebody else's. That is said of the address in <c>envAtWrite</c>, and no longer counts when the
+    /// server was joined with another since.
     /// </summary>
     /// <param name="joining">Addresses it is about to be joined with, which nothing in it knows yet.</param>
     /// <param name="root">There for the tests.</param>
@@ -39,8 +41,11 @@ public sealed partial record LinuxNetworks(IReadOnlyList<string>? Bridges, IRead
         fi
         dialled() {
           echo '{{{string.Join(' ', (joining ?? []).Where(a => a != null && Address().IsMatch(a)))}}}'
-          sed -n 's/^SERVERA_SERVER_URL=//p' '{{{root}}}/opt/servera/.env'
-          grep -oE '"(url|fallback)": *"[^"]+"' '{{{root}}}/var/lib/servera/server-url.json'
+          with=$(sed -n 's/^SERVERA_SERVER_URL=//p' '{{{root}}}/opt/servera/.env')
+          followed=$(sed 's/": */":/g' '{{{root}}}/var/lib/servera/server-url.json')
+          echo "$followed" | grep -oE '"(url|fallback)":"[^"]+"'
+          case $followed in *'"envOff":true'*) case $followed in *"\"envAtWrite\":\"$with\""*) return ;; esac ;; esac
+          echo "$with"
         }
         for url in $(dialled 2>/dev/null | grep -oE '(http|ws)s?://[A-Za-z0-9.-]+(:[0-9]+)?' | sort -u); do
           end=${url#*://}
