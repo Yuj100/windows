@@ -27,5 +27,8 @@ jobs:
           dotnet-version: 10.0.x
       - if: steps.code.outputs.here
         run: dotnet build Servera.slnx -p:Platform=x64
+      # Nobody has run it on such a PC yet, so at least it has to build.
+      - if: steps.code.outputs.here
+        run: dotnet build Servera/Servera.csproj -p:Platform=ARM64
       - if: steps.code.outputs.here
         run: dotnet test Servera.slnx --no-build -p:Platform=x64

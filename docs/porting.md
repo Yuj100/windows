@@ -19,7 +19,7 @@ too: text, screen readers, touch, scaling and the window's own controls come wit
 | For | Suggested |
 |---|---|
 | The title bar | The SDK's `TitleBar`, with the content extended into it |
-| The project's map, charts, log lines | [Win2D](https://learn.microsoft.com/windows/apps/develop/win2d/). **Try the map first**: it has to move smoothly with 50 services |
+| The project's map, charts, log lines | [Win2D](https://learn.microsoft.com/windows/apps/develop/win2d/). The map is here (`Servera/Map/`) and moves smoothly with 50 services |
 | The terminal and the code editors | [xterm.js](https://github.com/xtermjs/xterm.js) and [CodeMirror](https://codemirror.net) in WebView2, as the dashboard uses them |
 | The tray | `Shell_NotifyIcon`, or [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon). WinUI has none of its own |
 | Device tokens | DPAPI for the current user, one entry for each installation |
@@ -44,8 +44,15 @@ its tests can be carried over.
 The solution is `Servera.slnx` at the top of the repository, with the platforms `x64` and `ARM64` (`dotnet new sln` adds
 neither) and three projects: `Servera` (the windows and the package), `Servera.Core` and `Servera.Core.Tests`. Beside them is
 the helper of [This PC as a server](this-pc.md), `Servera.Host`, with its tests. CI builds that file for x64 with `dotnet build`
-and `dotnet test`, without Visual Studio. **Under another name it builds nothing, and is green all the same.** Link the files of
-`shared/` into the projects rather than copying them.
+and `dotnet test`, without Visual Studio, and the app for ARM64 too. **Under another name it builds nothing, and is green all
+the same.** Link the files of `shared/` into the projects rather than copying them.
+
+The app is not a package yet: it runs from where it is built, with nothing to install but .NET 10.
+
+```
+dotnet build Servera.slnx -p:Platform=x64
+Servera\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\Servera.exe -dark
+```
 
 ## Signing in
 
@@ -248,7 +255,9 @@ What would change something is refused, so signing in, deploys and drops need
 virtual machine.
 
 A debug build should take arguments that open any place (`-demo`, `-at "/projects/storefront?service=api&tab=logs"`,
-`-dark`), as the other apps do. They make pictures for a pull request quick.
+`-dark`), as the other apps do. They make pictures for a pull request quick. Here already: `-at /projects/analytics`,
+`-dark` and `-light`, and for the map `-services 50`, `-scaling 1.5` and `-measure <file>`, which moves and zooms it for
+half a minute and writes down how long the frames took. Measure a release build: `-c Release -p:Measure=true`.
 
 ## Where things are
 

@@ -1,0 +1,84 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Servera.Core.Model;
+
+/// <summary>
+/// The demo: an installation that is not there. Its address answers from what was recorded on a real one
+/// (<c>shared/demo.json</c>), so every screen shows what it would show. It needs no network, no account and no server.
+/// </summary>
+public sealed partial class Demo
+{
+    public const string Refusal = "This is a demo: nothing in it changes. Connect your own installation to deploy.";
+    public static readonly Uri Address = new("https://demo.servera.build/");
+
+    public sealed record Answer(int Status, string ContentType, string? Body, string? Base64);
+
+    private readonly Dictionary<string, Answer> _answers = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Each path's answers with their query, for one the recording did not see (another time range).</summary>
+    private readonly ILookup<string, (HashSet<string> Query, Answer Answer)> _byPath;
+    private readonly DateTimeOffset _recordedAt;
+
+    /// <param name="recording"><c>shared/demo.json</c>.</param>
+    public Demo(Stream recording)
+    {
+        using var file = JsonDocument.Parse(recording);
+        _recordedAt = file.RootElement.GetProperty("recordedAt").GetDateTimeOffset();
+        foreach (var one in file.RootElement.GetProperty("answers").EnumerateObject())
+        {
+            _answers.TryAdd(one.Name, new(one.Value.GetProperty("status").GetInt32(), Text(one.Value, "contentType") ?? "application/json", Text(one.Value, "body"), Text(one.Value, "base64")));
+        }
+        _byPath = _answers.Where(one => one.Value.Status == 200).OrderBy(one => one.Key, StringComparer.Ordinal).ToLookup(
+            one => one.Key.Split('?')[0], one => (Parts(one.Key.Split('?', 2).ElementAtOrDefault(1) ?? ""), one.Value), StringComparer.OrdinalIgnoreCase);
+
+        static string? Text(JsonElement of, string name) => of.TryGetProperty(name, out var value) ? value.GetString() : null;
+    }
+
+    /// <summary>
+    /// The answer to a <c>GET</c>, with every time in it as far from <paramref name="now"/> as it was from the recording. A
+    /// query that was not recorded gets the closest answer of its path.
+    /// </summary>
+    public Answer? Get(Uri address, DateTimeOffset now)
+    {
+        var query = Parts(Uri.UnescapeDataString(address.Query.TrimStart('?')));
+        var path = $"GET {address.AbsolutePath}";
+        var answer = _answers.GetValueOrDefault($"{path}?{string.Join('&', query.OrderBy(part => part, StringComparer.Ordinal))}")
+            ?? _byPath[path].OrderBy(one => one.Query.Except(query).Count() + query.Except(one.Query).Count()).Select(one => one.Answer).FirstOrDefault();
+        return answer?.Body is { } body ? answer with { Body = Shifted(body, now - _recordedAt) } : answer;
+    }
+
+    private static HashSet<string> Parts(string query) => [.. query.ToLowerInvariant().Split('&', StringSplitOptions.RemoveEmptyEntries)];
+
+    private static string Shifted(string text, TimeSpan by) => Time().Replace(text, match =>
+    {
+        if (!DateTimeOffset.TryParse(match.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)) return match.Value;
+        return (at + by).UtcDateTime.ToString(match.Groups[1].Success ? "yyyy-MM-dd'T'HH:mm:ss.fff'Z'" : "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    });
+
+    [GeneratedRegex(@"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(?:Z|[+-]\d{2}:\d{2})")]
+    private static partial Regex Time();
+}
+
+/// <summary>Answers the demo's requests in the layer that would send them: nothing leaves the PC.</summary>
+public sealed class DemoHandler(Demo demo) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Method != HttpMethod.Get) return Task.FromResult(Answer(HttpStatusCode.Forbidden, "application/json", Error(Demo.Refusal)));
+        var answer = demo.Get(request.RequestUri!, DateTimeOffset.UtcNow);
+        if (answer == null) return Task.FromResult(Answer(HttpStatusCode.NotFound, "application/json", Error("not in the demo")));
+        return Task.FromResult(Answer((HttpStatusCode)answer.Status, answer.ContentType, answer.Body is { } body ? Encoding.UTF8.GetBytes(body) : Convert.FromBase64String(answer.Base64 ?? "")));
+
+        HttpResponseMessage Answer(HttpStatusCode status, string type, byte[] body)
+        {
+            var content = new ByteArrayContent(body);
+            content.Headers.TryAddWithoutValidation("Content-Type", type);
+            return new(status) { Content = content, RequestMessage = request };
+        }
+
+        static byte[] Error(string says) => Encoding.UTF8.GetBytes($$"""{"error":"{{says}}"}""");
+    }
+}

@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="../shared/leave.json" Link="leave.json" LogicalName="leave.json" />
+    <EmbeddedResource Include="../shared/words.json" Link="words.json" LogicalName="words.json" />
+    <EmbeddedResource Include="../shared/design-tokens.json" Link="design-tokens.json" LogicalName="design-tokens.json" />
   </ItemGroup>
 
 </Project>
