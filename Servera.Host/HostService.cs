@@ -18,6 +18,7 @@ public sealed partial class HostService
     private const string Stopped = "Stopped: its services are down until it starts again";
     private const string Cleared = "Serving, but its apps do not reach the internet: another Linux on this PC cleared Docker's network rules. Stop Servera and start it again.";
     private const string NotChanged = "It could not be changed in the Linux on this PC";
+    private const string Interrupted = "Setting up was interrupted. Take the command from the dashboard of the other Servera once more.";
     private const string Gone = "The Linux Servera was in is not on this PC any more.";
     private const string WslHangs = "WSL does not answer any more. Restart Windows, and Servera starts again after you sign in.";
     private static readonly Version OldestWsl = new(2, 7, 3);
@@ -34,7 +35,7 @@ public sealed partial class HostService
     private readonly SemaphoreSlim steps = new(1, 1), looks = new(1, 1);
     // Under `gate`.
     private HostStatus status;
-    private bool wanted, busy, resume;
+    private bool wanted, busy, resume, madeToJoin;
     private DateTimeOffset? moveSeen;
     private DateTimeOffset nextTry;
     private int startTries;
@@ -47,23 +48,26 @@ public sealed partial class HostService
         (this.place, this.wsl, this.pc, this.images, this.version, this.dev) = (place, wsl, pc, images, version, dev);
         Directory.CreateDirectory(place.Folder);
         var kept = Read(place.State, HostJson.Default.HostKept);
-        (wanted, moveSeen) = (kept?.Wanted ?? false, kept?.MoveSeen);
+        (wanted, moveSeen, madeToJoin) = (kept?.Wanted ?? false, kept?.MoveSeen, kept?.MadeToJoin ?? false);
         // The state may be lost, or of a version this one cannot read. The mark says that there is an installation all the same.
         (status, var byMark) = HostStatus.TakenUp(kept?.Status, ReadMark());
         if (byMark) wanted = true;
         status = status with { Moving = false, Version = version, Log = "", ReachesHome = status.ReachesHome ?? false };
-        // A step that was cut off. Installing goes on by itself; starting and stopping are settled by KeepUp, from what Linux does.
+        // A step that was cut off. Installing goes on by itself, and so may a join: its command is not kept, but Linux may have
+        // ended it alone. Starting and stopping are settled by KeepUp, from what Linux does.
         (HostPhase, string)? now = status.Phase switch
         {
             HostPhase.Creating or HostPhase.Starting or HostPhase.Installing when status is { Mode: HostMode.Installation, Installed: false } => (HostPhase.Installing, status.Detail),
+            HostPhase.Joining when madeToJoin && !status.Joined => (HostPhase.Joining, status.Detail),
+            HostPhase.Creating or HostPhase.Joining => (HostPhase.Failed, Interrupted),
+            HostPhase.Starting when status is { Mode: HostMode.Node, Joined: false } => (HostPhase.Failed, Interrupted),
             HostPhase.Starting or HostPhase.Stopping or HostPhase.Installing => (HostPhase.Stopped, Stopped),
-            HostPhase.Creating or HostPhase.Joining => (HostPhase.Failed, "Setting up was interrupted"),
             HostPhase.Removing => (HostPhase.Failed, "Removing was interrupted"),
             _ => null,
         };
         if (status.Phase == HostPhase.Removing) wanted = false;
         if (now is var (phase, detail)) status = status with { Phase = phase, Detail = detail };
-        resume = status.Phase == HostPhase.Installing;
+        resume = status.Phase is HostPhase.Installing or HostPhase.Joining;
         // It was gone, and only the last word is missing.
         if (kept?.Status?.Phase == HostPhase.Removing && !IsOurs) Forget();
     }
@@ -82,6 +86,7 @@ public sealed partial class HostService
         {
             { Call: HostCall.Status } => new() { Status = Status },
             { Call: HostCall.Install, Install: { } setup } => Said(Install(setup)),
+            { Call: HostCall.SetUp, SetUp: { } setup } => Said(SetUp(setup)),
             { Call: HostCall.SetupToken } => await SetupToken(),
             { Call: HostCall.RecoveryFile } => await RecoveryFile(),
             { Call: HostCall.RemoveInstallation } => Said(await UnlessRefused(new HostAsk.Remove(HostMode.Installation), () => Remove(HostMode.Installation))),
@@ -93,16 +98,20 @@ public sealed partial class HostService
             { Call: HostCall.SetKeepAwake, On: { } on } => Said(SetKeepAwake(on)),
             { Call: HostCall.SetReachesHome, On: { } on } => Said(await SetReachesHome(on)),
             { Call: HostCall.Resize, Size: { } size } => Said(await UnlessRefused(new HostAsk.Resize(), () => null) ?? await Resize(size)),
-            { Call: HostCall.Install or HostCall.SetRunning or HostCall.SetKeepAwake or HostCall.SetReachesHome or HostCall.Resize } => Said("The request could not be read"),
+            { Call: HostCall.Install or HostCall.SetUp or HostCall.SetRunning or HostCall.SetKeepAwake or HostCall.SetReachesHome or HostCall.Resize } => Said("The request could not be read"),
             _ => Said("This version of Servera Host cannot do that yet"),
         };
     }
 
+    /// <summary>Why nothing can be made of that size, or null.</summary>
+    private static string? TooSmall(HostSize size) =>
+        size.DiskGB < 20 ? "Servera needs a disk of 20 GB or more"
+        : size.MemoryGB is < 0 or 1 ? "Servera needs 2 GB of memory or more"
+        : size.Cpus < 1 ? "Servera needs a processor" : null;
+
     private string? Install(HostInstall setup)
     {
-        if (setup.Size.DiskGB < 20) return "Servera needs a disk of 20 GB or more";
-        if (setup.Size.MemoryGB is < 0 or 1) return "Servera needs 2 GB of memory or more";
-        if (setup.Size.Cpus < 1) return "Servera needs a processor";
+        if (TooSmall(setup.Size) is { } why) return why;
         lock (gate)
         {
             if (busy) return Busy;
@@ -114,13 +123,40 @@ public sealed partial class HostService
                     break;
                 case { Mode: HostMode.Installation, Phase: HostPhase.Failed, Installed: false }: break; // goes on where it stopped, in the Linux it made
                 case { Mode: HostMode.Installation }: return "Servera is already on this PC";
-                default: return $"This PC is already a server of {status.Elsewhere ?? "an installation"}";
+                default: return AlreadyServer;
             }
             status = status with { PanelPort = PanelPort, AppsPort = AppsPort };
             (wanted, resume) = (true, false);
             Begin(HostPhase.Installing, "Setting up");
         }
         Step(RunInstall);
+        return null;
+    }
+
+    private string AlreadyServer => status.Joined ? $"This PC is already a server of {status.Elsewhere}" : $"This PC was to become a server of {status.Elsewhere}. Remove that first.";
+
+    private string? SetUp(HostSetup setup)
+    {
+        if ((TooSmall(setup.Size) ?? HostJoin.Refusal(setup.JoinCommand)) is { } why) return why;
+        lock (gate)
+        {
+            if (busy) return Busy;
+            if (status is { Mode: HostMode.Installation, Phase: not HostPhase.None }) return HostAsk.HoldsInstallation;
+            if (status is not ({ Phase: HostPhase.None } or { Phase: HostPhase.Failed, Joined: false })) return AlreadyServer;
+            // It is made with its disk, and has it when a try after a failure goes on.
+            var size = madeToJoin && IsOurs && status.Size is { } had ? setup.Size with { DiskGB = had.DiskGB } : setup.Size;
+            status = Fresh() with
+            {
+                InstallationUrl = setup.InstallationUrl ?? HostJoin.Address(setup.JoinCommand),
+                NodeId = setup.NodeId,
+                NodeName = setup.NodeName,
+                Size = size,
+                KeepAwake = setup.KeepAwake,
+            };
+            (wanted, resume) = (true, false);
+            Begin(HostPhase.Creating, "Setting up");
+        }
+        Step(() => RunJoin(setup.JoinCommand));
         return null;
     }
 
@@ -199,7 +235,7 @@ public sealed partial class HostService
     /// <param name="unread">The person knows that Linux does not say what became of a move.</param>
     private string? Remove(HostMode mode, bool unread = false)
     {
-        bool before;
+        bool before, whole;
         lock (gate)
         {
             if (busy) return Busy;
@@ -207,6 +243,8 @@ public sealed partial class HostService
             if (status.Mode != mode) return mode == HostMode.Node ? HostAsk.HoldsInstallation : "There is no Servera of its own on this PC";
             before = wanted;
             wanted = false;
+            // A setup that broke off may have found an earlier Linux, which it left alone. That one stays.
+            whole = mode == HostMode.Installation || status.Joined || madeToJoin;
             Begin(HostPhase.Removing, "Removing Linux");
         }
         Step(async () =>
@@ -217,11 +255,11 @@ public sealed partial class HostService
                 Set(await Running() == false ? HostPhase.Stopped : HostPhase.Running, why);
                 return;
             }
+            // What the mark says counts whatever is known.
+            if (mode == HostMode.Node && ReadMark() != null) throw new HostProblem(HostAsk.HoldsInstallation);
             // Somebody else's of that name is not there for us.
-            if (IsOurs)
+            if (IsOurs && whole)
             {
-                // What the mark says counts whatever is known.
-                if (mode == HostMode.Node && ReadMark() != null) throw new HostProblem(HostAsk.HoldsInstallation);
                 await PowerOff();
                 await Unregister();
             }
@@ -241,7 +279,7 @@ public sealed partial class HostService
         try
         {
             if (Due() is not var (on, phase)) return;
-            if (phase == HostPhase.Installing) { await Claimed(RunInstall); return; }
+            if (phase is HostPhase.Installing or HostPhase.Joining) { await Claimed(phase == HostPhase.Installing ? RunInstall : EndJoin); return; }
             // Somebody's wsl --unregister, and perhaps another Linux by that name since.
             if (!IsOurs) { await Claimed(() => throw new HostProblem(Gone)); return; }
             var running = await Running();
@@ -250,7 +288,7 @@ public sealed partial class HostService
                 (true, true) when phase == HostPhase.Running => Look(),
                 (true, null) when phase == HostPhase.Running => Silent(),
                 // It failed before: only what answers by itself makes that good.
-                (true, null) => await pc.Health(PanelPort) != null ? Claimed(() => { Serve(); return Task.CompletedTask; }) : Claimed(() => throw new HostProblem(WslHangs)),
+                (true, null) => await DashboardAnswers() ? Claimed(() => { Serve(); return Task.CompletedTask; }) : Claimed(() => throw new HostProblem(WslHangs)),
                 (true, _) => Claimed(Start),
                 (false, true) => StopUnlessMoving(),
                 _ when phase != HostPhase.Stopped => Claimed(() => { Set(HostPhase.Stopped, Stopped); return Task.CompletedTask; }),
@@ -288,7 +326,7 @@ public sealed partial class HostService
         lock (gate)
         {
             if (busy) return null;
-            if (resume) return (true, HostPhase.Installing);
+            if (resume) return (true, status.Phase);
             // One that did not start is tried again: everything it serves is down. A setup that failed waits for the person.
             var again = status.Phase == HostPhase.Failed && wanted && pc.Now >= nextTry;
             return Made && (status.Phase is HostPhase.Running or HostPhase.Stopped || again) ? (wanted, status.Phase) : null;
@@ -340,7 +378,7 @@ public sealed partial class HostService
     /// </summary>
     private async Task Silent()
     {
-        if (await pc.Health(PanelPort) != null)
+        if (await DashboardAnswers())
         {
             silent = 0;
             Say("Serving. How Linux is cannot be said: WSL does not answer.");
@@ -360,6 +398,9 @@ public sealed partial class HostService
             await Start();
         });
     }
+
+    /// <summary>At this PC's port. One that joined has none here, and what answers there is not its own.</summary>
+    private async Task<bool> DashboardAnswers() => Status is { Mode: HostMode.Installation } or { PassesOn: true } && await pc.Health(PanelPort) != null;
 
     /// <summary>How the one that runs is; nothing when a step has begun meanwhile.</summary>
     private void Say(string detail)
@@ -430,19 +471,20 @@ public sealed partial class HostService
         lock (gate) return new HostAsk.Remove(HostMode.Installation).Refusal(look, look?.Moving == true, status.Joined, moveSeen != null);
     }
 
-    // Installing
+    // Installing, and joining
 
     /// <summary>
-    /// Every step looks first whether it is done, so that a try after a failure, or after the helper was ended in the middle, goes
-    /// on where the last one stopped.
+    /// The Linux is there and runs, with its limit and its wall, before anything runs in it. Every step looks first whether it is
+    /// done, so that a try after a failure, or after the helper was ended in the middle, goes on where the last one stopped.
     /// </summary>
-    private async Task RunInstall()
+    /// <param name="goesOn">The Linux that may be there is one this setup made.</param>
+    private async Task<LinuxLook?> Prepare(bool goesOn)
     {
         Begin(HostStep.Wsl, "Looking at this PC");
         await CheckWsl();
         var folder = wsl.FolderOf(place.Name);
         if (folder != null && !place.Holds(folder)) throw new HostProblem(NotOurs);
-        if (folder != null && ReadMark() == null) await ClearEarlier();
+        if (folder != null && !goesOn) await ClearEarlier();
         if (!IsOurs) await Make();
         Delete(place.Making);
 
@@ -452,7 +494,50 @@ public sealed partial class HostService
         // Before anything runs in it.
         await KeepLimit();
         await KeepHome();
-        var look = await Settle();
+        return await Settle();
+    }
+
+    /// <summary>
+    /// Makes this PC a server of an installation elsewhere (ADR 0088). It opens no ports, so none are asked for. The command is
+    /// kept nowhere, as it holds the server's token.
+    /// </summary>
+    private async Task RunJoin(string command)
+    {
+        if (ReadMark() != null) throw new HostProblem(HostAsk.HoldsInstallation);
+        joining = HostJoin.Address(command);
+        bool goesOn;
+        lock (gate) goesOn = madeToJoin && !File.Exists(place.Making);
+        await Prepare(goesOn);
+        Set(HostPhase.Joining, $"Joining {Status.Elsewhere}");
+        if (!(await Inside(LinuxScripts.Join(command), TimeSpan.FromHours(1), Log)).Ok) throw new HostProblem("This PC could not join");
+        await Joined();
+    }
+
+    /// <summary>
+    /// The helper was ended while it joined, or the whole PC. The installer goes on without the helper, and after a restart the
+    /// agent may have its key already. Otherwise the command is needed again.
+    /// </summary>
+    private async Task EndJoin()
+    {
+        if (!IsOurs) throw new HostProblem(Gone);
+        await StartLinux();
+        await KeepLimit();
+        await KeepHome();
+        if (!(await Inside(LinuxScripts.Follow, TimeSpan.FromHours(1), Log)).Ok && !(await Inside(LinuxScripts.Joined, TimeSpan.FromMinutes(3))).Ok) throw new HostProblem(Interrupted);
+        await Joined();
+    }
+
+    private async Task Joined()
+    {
+        lock (gate) (status, startTries) = (status with { Joined = true }, 0);
+        joining = null;
+        await KeepHome(); // Docker has its networks now
+        Serve();
+    }
+
+    private async Task RunInstall()
+    {
+        var look = await Prepare(goesOn: ReadMark() != null);
         if (Status.Mode == HostMode.Node) { Serve(); return; }
 
         Begin(HostStep.Install, "Installing Servera");
@@ -508,7 +593,8 @@ public sealed partial class HostService
 
     private async Task Make()
     {
-        CheckPorts();
+        var joins = Status.Mode == HostMode.Node;
+        if (!joins) CheckPorts();
         // The installer asks for 20 GB as well.
         if (pc.FreeBytes(place.Folder) / (1L << 30) is < 20 and var free) throw new HostProblem($"This PC has {free} GB of free disk space, and Servera needs 20.");
         Begin(HostStep.Download, "Downloading Linux");
@@ -523,6 +609,15 @@ public sealed partial class HostService
         {
             if (IsOurs) await Unregister(); // nothing ever ran in it
             throw new HostProblem("Linux could not be made");
+        }
+        if (joins)
+        {
+            lock (gate)
+            {
+                madeToJoin = true;
+                Save();
+            }
+            return;
         }
         // From here on there is something to lose.
         if (!Write(place.Mark, HostMark.Of(Status), HostJson.Default.HostMark)) throw new HostProblem("The mark beside the Linux could not be written.");
@@ -637,6 +732,7 @@ public sealed partial class HostService
         held = null;
         var ran = await wsl.Run(["--unregister", place.Name], TimeSpan.FromMinutes(5));
         if (wsl.FolderOf(place.Name) != null) throw new HostProblem(ran.Late ? WslHangs : "Linux could not be deleted");
+        lock (gate) madeToJoin = false;
         Delete(place.Mark);
     }
 
@@ -650,7 +746,7 @@ public sealed partial class HostService
         DeleteEmpty(place.Menu);
         lock (gate)
         {
-            (moveSeen, status, startTries) = (null, Fresh(), 0);
+            (moveSeen, status, startTries, madeToJoin) = (null, Fresh(), 0, false);
             Save();
         }
     }
@@ -702,10 +798,12 @@ public sealed partial class HostService
         Save();
     }
 
+    /// <summary>A server that joins has phases of its own instead of the steps, as on the Mac.</summary>
     private void Begin(HostStep step, string detail)
     {
-        lock (gate) status = status with { Step = step, StepBegan = pc.Now, Progress = null };
-        Set(HostPhase.Installing, detail);
+        var joins = Status.Mode == HostMode.Node;
+        lock (gate) status = joins ? status with { Progress = null } : status with { Step = step, StepBegan = pc.Now, Progress = null };
+        Set(!joins ? HostPhase.Installing : step == HostStep.Start ? HostPhase.Starting : HostPhase.Creating, detail);
     }
 
     private void Set(HostPhase phase, string detail)
@@ -752,7 +850,7 @@ public sealed partial class HostService
     /// <summary>The last lines a step printed.</summary>
     private void Log(string raw)
     {
-        var line = Colours().Replace(raw, "").Trim();
+        var line = HostJoin.Clean(Colours().Replace(raw, "").Trim());
         if (line.Length == 0) return;
         lock (gate) status = status with { Log = string.Join('\n', status.Log.Split('\n', StringSplitOptions.RemoveEmptyEntries).Append(line[..Math.Min(line.Length, 300)]).TakeLast(30)) };
     }
@@ -761,7 +859,7 @@ public sealed partial class HostService
     private static partial Regex Colours();
 
     /// <summary>Under <see cref="gate"/>.</summary>
-    private bool Save() => Write(place.State, new() { Status = status with { Log = "" }, Wanted = wanted, MoveSeen = moveSeen }, HostJson.Default.HostKept);
+    private bool Save() => Write(place.State, new() { Status = status with { Log = "" }, Wanted = wanted, MoveSeen = moveSeen, MadeToJoin = madeToJoin }, HostJson.Default.HostKept);
 
     /// <summary>A mark that cannot be read is a mark all the same.</summary>
     private HostMark? ReadMark() => File.Exists(place.Mark) ? Read(place.Mark, HostJson.Default.HostMark) ?? new() { Installed = true } : null;

@@ -20,7 +20,7 @@ request of its own:
 1. **What may be done and when:** `Servera.Core/Host`, with tests. It needs no WSL, so CI runs them.
 2. **The helper,** `Servera.Host`: make, hold, look after, stop and remove. It does not install WSL yet, but says what to type.
 3. **[The wall](#the-wall) and [the limits](#how-much-it-may-take).**
-4. **Joining** as a server of another installation, and moving away.
+4. **[Joining](#joining-as-a-server)** as a server of another installation. Moving away comes after it.
 5. **The screens,** once the frame ([#1](https://github.com/servera-build/windows/issues/1)) is there. **Publish** comes only
    after the wall was tried with a real Servera.
 
@@ -133,10 +133,6 @@ decide things without touching a machine, and are carried over to `Servera.Core/
 
 The dashboard is then at port 8080, and an app at `http://<app>.localhost` through port 80.
 
-**Joining as a server.** `POST /nodes` with `{"name", "noPublicAddress": true}` answers with a `joinCommand`, which runs inside,
-with `--no-firewall` added at its end. Nothing on the server side has to know that it is Windows
-([A machine behind a router](https://github.com/servera-build/servera/blob/main/docs/guides/servers.md#a-machine-behind-a-router)).
-
 **Removing.** The most dangerous button there is. Only when a person typed it; for an installation that is published, only after
 it closed its addresses at Cloudflare; never while Servera is moving to another server; and only a distribution that has our mark
 **and** lies in our folder by Windows' own record, never one that only has the name.
@@ -145,6 +141,25 @@ it closed its addresses at Cloudflare; never while Servera is moving to another 
 > installation, and no longer its home. A helper that does not know this waits for a dashboard that is gone, or deletes
 > a server with data. The first version that makes installations has to follow it (`VMLook` in `HostRole.swift`,
 > [ADR 0115](https://github.com/servera-build/servera/blob/main/docs/adr/0115-moving-the-home.md)).
+
+### Joining as a server
+
+`POST /nodes` with `{"name", "noPublicAddress": true}` answers with a `joinCommand`. The app hands it to the helper (`setUp`), which
+makes the Linux as above, with its limit and its wall, and runs the command inside with `--no-firewall --yes` added at its end.
+Nothing on the server side has to know that it is Windows
+([A machine behind a router](https://github.com/servera-build/servera/blob/main/docs/guides/servers.md#a-machine-behind-a-router)).
+
+- **No ports of the PC,** and no dashboard on it. What answers at port 8080 is somebody else's, so the helper does not ask there how
+  a joined server is.
+- **Only a command for a computer.** One for a server with a public address would ask for ports 80 and 443, and the other servers
+  would call the PC where nothing of it answers. It is refused before anything is made (`HostJoin.cs`).
+- **The command holds the server's token.** It is not kept, and no log or status shows it. In a terminal the helper asks for it,
+  as arguments stay in the terminal's history.
+- **Cut off in the middle.** The installer goes on without the helper. After a restart of the PC the server may be joined already,
+  which its agent's log says. Otherwise the helper asks for the command again, and goes on in the same Linux.
+- **Only in a Linux that it made for this.** An earlier one by that name with something in it is neither joined nor deleted.
+- **Removing** deletes the Linux with the data of the services that still run there. First move them away and remove the server from
+  the list in the dashboard: the helper cannot look there, and only says so.
 
 ### Trying the helper
 
@@ -160,6 +175,8 @@ ServeraHost stop
 ServeraHost remove
 ```
 
+`ServeraHost join` makes the PC a server of an installation elsewhere instead, and asks for the command its dashboard shows.
+
 Where a Servera is already, `--as Servera-Test` keeps the two apart: another distribution, in `%USERPROFILE%\.servera-test`. The
 ports cannot be shared, and the helper refuses while they are taken. A debug build reads a `dev.json` in that folder, for trying all
 but Servera itself: `linux`, a `.wsl` file in the place of Ubuntu's; `installer`, a command in the place of Servera's; `panelPort`
@@ -173,7 +190,14 @@ on where it was. An app built from its repository and a PostgreSQL database were
 start, and by themselves 38 seconds after `wsl --terminate`. The disk took 8 GB. After `remove` there is a small `state.json`, and
 until WSL ends Servera's own `servera0` with its `SERVERA-` rules, which hold for the addresses of its mesh alone.
 
-**Not tried yet:** signing in to Windows with its task, a WSL that hangs, and a PC on ARM.
+Tried as a server of a whole Servera (v0.1.0-rc.58) that ran on the same PC, closed off in a network of its own: joined 78 seconds
+after `join`, with Ubuntu there already. An app moved to it answered at its address all the while, and a PostgreSQL database came
+with every row, and went back. The app was there again 7 seconds after a start, and by itself 13 seconds after
+`wsl --terminate`. A wrong address, a helper that was ended while it joined, and a Linux that was ended while it joined: each time
+the same Linux was joined in the end.
+
+**Not tried yet:** signing in to Windows with its task, a WSL that hangs, a PC on ARM, and joining with a code, as an installation
+without a public address has it.
 
 ## The wall
 
@@ -204,6 +228,9 @@ Tried from inside an app, with a whole Servera (v0.1.0-rc.58) that the helper ha
   The helper adds the networks the PC is in, and looks every ten seconds whether they are others.
 - **A rule for what arrives in Linux itself.** Without it an app reaches whatever another distribution listens on. Port 53 of
   WSL's name server, `10.255.255.254`, stays open: it is an address in Linux itself.
+- **The installation this PC joined, when it is at home.** Servera's agent is behind the wall too, and has to reach it. So its address
+  is open at its one port, for apps as well, as on the Mac. The helper looks every minute where that is. On the internet it needs no
+  opening, and what goes through the mesh does not come by the wall.
 - **Before Docker.** A unit of systemd puts it up, which Docker's start waits for. `nft` comes with Docker, so the unit is there
   before the installer runs. Tried: an app that asked for the router ten times a second did not get through once, not while Docker
   restarted and not after a start.
@@ -222,8 +249,7 @@ The helper sees that and says it. **Stop** and **Start** put everything back. In
 restart of Docker, a stop and a start, a helper that was ended, and a VPN that went away: the wall had left out its network
 nine seconds later. IPv6 was tried with networks made up inside Linux, as the PC had none from its provider: a home with public
 and private addresses was closed, and the internet open. **Not tried yet:** the PC coming into a new network while Servera
-runs, real IPv6, and networking set to `mirrored` in `.wslconfig`. A PC that [joins](#the-order) an installation at home will
-need a way to that one through the wall, as the Mac has. And WSL
+runs, real IPv6, and networking set to `mirrored` in `.wslconfig`. And WSL
 [is not a security boundary](https://github.com/microsoft/WSL/blob/master/doc/docs/technical-documentation/security.md) towards
 Windows: whoever breaks out of an app's container has what the person's Windows account has. The screen says it for somebody who
 does not know what WSL is: *An app that breaks out of Servera could reach your files. Publish only apps you trust.*

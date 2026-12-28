@@ -664,6 +664,198 @@ public sealed class HostServiceTests : IDisposable
         Assert.Equal(HostPhase.Running, (await Done()).Phase);
     }
 
+    // Joining an installation elsewhere
+
+    private const string Token = "srvnode_abc-DEF_123";
+    private static HostSetup Command => new() { JoinCommand = $"curl -fsSL https://home.example/install.sh -o install.sh && sudo bash install.sh --join https://home.example --node-token {Token} --version v0.1.0 --no-public-address", Size = new(4, 0, 60) };
+
+    private async Task<string?> Join(HostSetup? setup = null) => (await service.Answer(new() { Call = HostCall.SetUp, SetUp = setup ?? Command })).Error;
+
+    private HostKept Kept => JsonSerializer.Deserialize(File.ReadAllBytes(place.State), HostJson.Default.HostKept)!;
+
+    /// <summary>The helper is ended while it is in that phase, and starts again.</summary>
+    private async Task CutOff(HostPhase phase)
+    {
+        File.WriteAllBytes(place.State, JsonSerializer.SerializeToUtf8Bytes(Kept with { Status = Kept.Status! with { Phase = phase, Joined = false } }, HostJson.Default.HostKept));
+        service = Helper();
+        await service.KeepUp();
+    }
+
+    [Fact]
+    public async Task ThePcJoinsAnInstallationElsewhere()
+    {
+        // None of them is asked for.
+        foreach (var port in new[] { 80, 443, 8080 }) pc.Taken[port] = "another program";
+        var phases = new List<HostPhase>();
+        wsl.Before = _ => phases.Add(service.Status.Phase);
+        Assert.Null(await Join());
+        var status = await Done();
+        Assert.Equal((HostPhase.Running, "Serving", HostMode.Node, true), (status.Phase, status.Detail, status.Mode, status.Joined));
+        Assert.Equal(("home.example", null, null, false, null), (status.Elsewhere, status.PanelPort, status.AppsPort, status.PassesOn, status.Step));
+        Assert.Equal([HostPhase.Creating, HostPhase.Starting, HostPhase.Joining], phases.Distinct());
+        // The rules of the installer's firewall would hold for the person's other distributions too.
+        Assert.Contains($"\n{Command.JoinCommand} --no-firewall --yes\n", wsl.Joined, StringComparison.Ordinal);
+        // The limit and the wall are there before anything runs, and nothing says that an installation is here.
+        Assert.True(wsl.Asked.IndexOf("inside limit") < wsl.Asked.IndexOf("inside join") && wsl.Asked.IndexOf("inside wall up") < wsl.Asked.IndexOf("inside join"));
+        Assert.Contains(wsl.Asked, a => a.Contains("--vhd-size 60GB", StringComparison.Ordinal));
+        Assert.Equal((false, false, 0, true), (File.Exists(place.Mark), File.Exists(place.Making), wsl.Installed, pc.Awake));
+        Assert.Equal("This PC is already a server of home.example", await Join());
+        Assert.Equal("This PC is already a server of home.example", (await service.Answer(Setup)).Error);
+    }
+
+    [Fact]
+    public async Task TheTokenIsNowhereAfterwards()
+    {
+        wsl.Says = $"Joining with --node-token {Token}";
+        wsl.Joins = false;
+        await Join();
+        Assert.Equal("This PC could not join: Joining with --node-token srvnode_…", (await Done()).Detail);
+        Assert.DoesNotContain(Token, service.Status.ToString(), StringComparison.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(place.Folder, "*", SearchOption.AllDirectories)) Assert.DoesNotContain(Token, File.ReadAllText(file), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WhatCannotJoinIsSaidBeforeAnythingIsChanged()
+    {
+        Assert.Equal(HostJoin.NotTheCommand, await Join(Command with { JoinCommand = "echo hello" }));
+        Assert.Equal(HostJoin.ForAPublicServer, await Join(Command with { JoinCommand = Command.JoinCommand.Replace(" --no-public-address", "", StringComparison.Ordinal) }));
+        Assert.Equal("Servera needs a disk of 20 GB or more", await Join(Command with { Size = new(4, 0, 10) }));
+        Assert.Equal((HostPhase.None, 0), (service.Status.Phase, wsl.Asked.Count));
+        await Install();
+        Assert.Equal(HostAsk.HoldsInstallation, await Join());
+        Assert.Equal((HostMode.Installation, 0), (service.Status.Mode, wsl.Count("inside join")));
+    }
+
+    /// <summary>In the same home it is behind the wall, and Servera's own agent is one of those who are kept from there.</summary>
+    [Fact]
+    public async Task AnInstallationAtHomeIsReachedThroughTheWall()
+    {
+        const string Open = "ip daddr 192.168.1.20 tcp dport 443 return\n";
+        wsl.At = "at home.example:443 192.168.1.20\n";
+        string? before = null;
+        wsl.Before = what => before ??= what == "inside join" ? wsl.Wall : null;
+        await Join();
+        await Done();
+        Assert.Contains(Open, before, StringComparison.Ordinal);
+        Assert.Contains(Open, wsl.Wall, StringComparison.Ordinal);
+        // Its name has no answer for a while, and then another.
+        wsl.At = "";
+        await service.KeepUp();
+        Assert.Contains(Open, wsl.Wall, StringComparison.Ordinal);
+        wsl.At = "at home.example:443 192.168.1.30\n";
+        await service.KeepUp();
+        Assert.Contains("ip daddr 192.168.1.30 tcp dport 443 return\n", wsl.Wall, StringComparison.Ordinal);
+        Assert.DoesNotContain(Open, wsl.Wall, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AJoinThatFailedGoesOnInTheLinuxItMade()
+    {
+        (wsl.Joins, wsl.Says) = (false, "curl: (6) Could not resolve host: home.example");
+        await Join();
+        var status = await Done();
+        Assert.Equal((HostPhase.Failed, "This PC could not join: curl: (6) Could not resolve host: home.example", false), (status.Phase, status.Detail, status.Joined));
+        // It waits for the person, and nothing else takes its place.
+        await service.KeepUp();
+        Assert.Equal((HostPhase.Failed, 1), (service.Status.Phase, wsl.Count("inside join")));
+        Assert.Equal("This PC was to become a server of home.example. Remove that first.", (await service.Answer(Setup)).Error);
+        service = Helper();
+        wsl.Joins = true;
+        Assert.Null(await Join(Command with { Size = new(2, 3, 200) }));
+        Assert.Equal((HostPhase.Running, 1, 0), ((await Done()).Phase, wsl.Count("--install"), wsl.Count("--unregister")));
+        // The disk is as it was made.
+        Assert.Equal(new HostSize(2, 3, 60), service.Status.Size);
+    }
+
+    /// <summary>It may hold what is nowhere else, whatever the helper forgot of it.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wss://another.example/api/agent/connect")]
+    public async Task AnEarlierLinuxIsNeitherJoinedNorDeleted(string? dials)
+    {
+        (wsl.Folder, wsl.HasEnv, wsl.Dials) = (place.Linux, true, dials);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Null(await Join());
+            Assert.Equal((HostPhase.Failed, 0), ((await Done()).Phase, wsl.Count("inside join")));
+        }
+        Assert.Null(await Ask(HostCall.Remove));
+        Assert.Equal((HostPhase.None, 0, place.Linux), ((await Done()).Phase, wsl.Count("--unregister"), wsl.Folder));
+        // An empty one is made anew.
+        wsl.HasEnv = false;
+        await Join();
+        Assert.Equal((HostPhase.Running, 1), ((await Done()).Phase, wsl.Count("--unregister")));
+    }
+
+    /// <summary>The command is not kept. Linux may have ended it without the helper, or have its key already when the PC was restarted.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AJoinThatWasCutOffIsEndedByLinux(bool goesOnAlone, bool letIn)
+    {
+        await Join();
+        await Done();
+        (wsl.Up, wsl.GoesOnAlone, wsl.LetIn) = (!letIn, goesOnAlone, letIn);
+        await CutOff(HostPhase.Joining);
+        Assert.Equal((HostPhase.Running, "Serving", true, 1), (service.Status.Phase, service.Status.Detail, service.Status.Joined, wsl.Count("inside join")));
+    }
+
+    [Theory]
+    [InlineData(HostPhase.Creating)]
+    [InlineData(HostPhase.Starting)]
+    [InlineData(HostPhase.Joining)]
+    public async Task OtherwiseTheCommandIsNeededAgain(HostPhase phase)
+    {
+        await Join();
+        await Done();
+        await CutOff(phase);
+        Assert.Equal((HostPhase.Failed, "Setting up was interrupted. Take the command from the dashboard of the other Servera once more."), (service.Status.Phase, service.Status.Detail));
+        Assert.Null(await Join());
+        Assert.Equal((HostPhase.Running, 1), ((await Done()).Phase, wsl.Count("--install")));
+    }
+
+    /// <summary>An installation of this PC's own that was cut off while it started is no setup.</summary>
+    [Fact]
+    public async Task AnInstallationThatWasStartingStartsAgain()
+    {
+        await Install();
+        await CutOff(HostPhase.Starting);
+        Assert.Equal((HostPhase.Running, "Serving"), (service.Status.Phase, service.Status.Detail));
+    }
+
+    /// <summary>What answers at the port of the dashboard is somebody else's: a server has none.</summary>
+    [Fact]
+    public async Task AServerIsLookedAfterWithoutADashboard()
+    {
+        await Join();
+        await Done();
+        wsl.Up = false;
+        await service.KeepUp();
+        Assert.Equal((HostPhase.Running, "Serving", true), (service.Status.Phase, service.Status.Detail, wsl.Up));
+        pc.Serves = "{\"version\":\"1\"}";
+        wsl.LinuxHangs = true;
+        for (var i = 0; i < 3; i++) await service.KeepUp();
+        Assert.Equal((1, HostPhase.Running), (wsl.Count("--terminate"), service.Status.Phase));
+        wsl.Hangs = true;
+        for (var i = 0; i < 3; i++) await service.KeepUp();
+        Assert.Equal(HostPhase.Failed, service.Status.Phase);
+        await service.KeepUp();
+        Assert.Equal(HostPhase.Failed, service.Status.Phase);
+    }
+
+    [Fact]
+    public async Task AServerIsRemovedAsOne()
+    {
+        await Join();
+        await Done();
+        Assert.Equal(HostAsk.Elsewhere, await Ask(HostCall.RemoveInstallation));
+        Assert.Null(await Ask(HostCall.Remove));
+        Assert.Equal((HostPhase.None, null), ((await Done()).Phase, wsl.Folder));
+        Assert.Equal([place.State], Directory.EnumerateFileSystemEntries(place.Folder));
+        Assert.Equal(new HostStatus { Version = "0.1.0", ReachesHome = false }, Helper().Status);
+        Assert.False(Kept.MadeToJoin);
+    }
+
     // Moving away, and removing
 
     [Fact]
@@ -799,8 +991,8 @@ public sealed class HostServiceTests : IDisposable
     [Fact]
     public async Task WhatThisVersionCannotDoIsSaid()
     {
-        foreach (var call in new HostCall?[] { null, HostCall.SetUp })
-            Assert.Equal("This version of Servera Host cannot do that yet", (await service.Answer(new() { Call = call })).Error);
+        Assert.Equal("This version of Servera Host cannot do that yet", (await service.Answer(new())).Error);
+        Assert.Equal("The request could not be read", await Ask(HostCall.SetUp));
         Assert.Equal("The request could not be read", await Ask(HostCall.SetRunning));
         Assert.Equal("The request could not be read", await Ask(HostCall.SetReachesHome));
         Assert.Equal("The request could not be read", await Ask(HostCall.Resize));

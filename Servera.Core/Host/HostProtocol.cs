@@ -83,13 +83,19 @@ public sealed record HostSize(int Cpus, int MemoryGB, int DiskGB)
     }
 }
 
-/// <summary>What the app asks for when the person makes this PC a server of an installation elsewhere.</summary>
+/// <summary>
+/// What the app asks for when the person makes this PC a server of an installation elsewhere. A terminal has the command alone: the
+/// address is in it, and the rest stays unknown.
+/// </summary>
 public sealed record HostSetup
 {
-    public required string InstallationUrl { get; init; }
-    public required Guid NodeId { get; init; }
-    public required string NodeName { get; init; }
-    /// <summary>The installation's command for a server behind a router. It holds a token that can be used once.</summary>
+    public string? InstallationUrl { get; init; }
+    public Guid? NodeId { get; init; }
+    public string? NodeName { get; init; }
+    /// <summary>
+    /// The installation's command for a server behind a router (<see cref="HostJoin"/>). It holds the server's token, which counts
+    /// until the installation makes another one.
+    /// </summary>
     public required string JoinCommand { get; init; }
     public required HostSize Size { get; init; }
     public bool KeepAwake { get; set; } = true;
@@ -205,6 +211,8 @@ public sealed record HostKept
     public bool Wanted { get; init; }
     /// <summary>When the Linux last said that Servera is on its way to another server; null once it says it is not.</summary>
     public DateTimeOffset? MoveSeen { get; init; }
+    /// <summary>The Linux was made to join an installation elsewhere. Until it has, only one like that is gone on with, or deleted.</summary>
+    public bool MadeToJoin { get; init; }
 }
 
 /// <summary>How all of this is written, on the pipe and in the helper's files.</summary>
