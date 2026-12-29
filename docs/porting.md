@@ -145,7 +145,8 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   phone's layout, with its pill at the foot, is not for a PC.
 - **Coming closer.** A project's card grows into its map, a service's card into its page, and back. With animations
   turned off in Windows, pages only change over
-  ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)).
+  ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)). The first of them is here
+  (`Servera/Frame/Approach.cs`): a page with cards that others grow out of is an `ICards`.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:

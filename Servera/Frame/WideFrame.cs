@@ -20,16 +20,17 @@ internal sealed partial class WideFrame : UserControl
     private readonly Installation _installation;
     private readonly Route _route;
     private readonly Arguments _arguments;
-    private readonly Grid _pages = new();
+    private readonly Approach _approach = new();
     /// <summary>What has the keys when another page comes: else they would go to the first button of the bar.</summary>
     private readonly UserControl _page;
     private readonly LinearGradientBrush _fade = new() { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+    private HomePlace _home;
     private int _step;
 
     public WideFrame(Installation installation, Route route, Arguments arguments)
     {
         (_installation, _route, _arguments) = (installation, route, arguments);
-        _page = new() { Content = _pages, IsTabStop = true, UseSystemFocusVisuals = false };
+        _page = new() { Content = _approach, IsTabStop = true, UseSystemFocusVisuals = false };
         Bar = new(installation, route);
         // The bar's words change, and what is a word now must not drag or maximize the window.
         TitleBar = new() { Content = Bar, IsTabStop = false, AutoRefreshDragRegions = true };
@@ -53,7 +54,7 @@ internal sealed partial class WideFrame : UserControl
     public TitleBar TitleBar { get; }
 
     /// <summary>The map in view.</summary>
-    public MapView? Map => (_pages.Children.LastOrDefault() as FrameworkElement)?.Tag as MapView;
+    public MapView? Map => _approach.Open?.Pages.Page?.Tag as MapView;
 
     public void Dress()
     {
@@ -62,46 +63,52 @@ internal sealed partial class WideFrame : UserControl
         _fade.GradientStops.Add(new() { Color = bg, Offset = 0 });
         _fade.GradientStops.Add(new() { Color = bg, Offset = (BarRoom.Height - 4) / (BarRoom.Height + 28) });
         _fade.GradientStops.Add(new() { Color = Windows.UI.Color.FromArgb(0, bg.R, bg.G, bg.B), Offset = 1 });
-        foreach (var page in _pages.Children.OfType<FrameworkElement>()) { if (page.Tag is MapView map) map.Dark = Inks.Dark; }
+        foreach (var page in _approach.Pages) { if (page.Tag is MapView map) map.Dark = Inks.Dark; }
     }
 
     // MARK: The page
 
-    /// <summary>One page goes and the other comes, both in their place.</summary>
+    /// <summary>A project comes closer out of its card and goes back into it. Everywhere else one page goes and the other comes.</summary>
     /// <param name="was">Where the window was, or null when it opens.</param>
     public async Task Show(Place? was = null)
     {
         var place = _route.Place;
-        if (was != null && SamePage(was, place)) return;
         var step = ++_step;
-        // Asked for again, the projects stay where they stood.
-        var held = was == null && _pages.Children.LastOrDefault() is ProjectsPage seen ? seen.Order : [];
-        var page = await Page(place, held);
-        // Someone went on before it was there.
-        if (step != _step) return;
-        var gone = _pages.Children.OfType<FrameworkElement>().ToList();
-        page.Opacity = was == null ? 1 : 0;
-        _pages.Children.Add(page);
-        if (was != null)
+        if (_installation.Project(place.Project) is not { } project)
         {
-            foreach (var old in gone) { old.IsHitTestVisible = false; _ = Motion.To(old, "Opacity", 0, "surface"); }
-            await Motion.To(page, "Opacity", 1, "surface");
+            Stage(place.Home);
+            _approach.Leave();
+            return;
         }
-        foreach (var old in gone) _pages.Children.Remove(old);
+        var view = _approach.Come(project.Id, atOnce: was == null);
+        // Also when it was on its way back and is turned around.
+        if (view.Place is { } there && SamePage(there, place)) return;
+        var page = await Page(project, place);
+        // Someone went on before it was there.
+        if (step == _step) view.Turn(page, place);
     }
 
-    private bool SamePage(Place a, Place b) =>
-        a.Project == b.Project && (a.Project == null ? a.Home == b.Home : a.ProjectPlace == b.ProjectPlace && In(a) == In(b));
+    /// <summary>What there is behind a project. It is made when it is looked at first, and stays as it was left.</summary>
+    /// <param name="anew">With what the installation says now.</param>
+    private void Stage(HomePlace home, bool anew = false)
+    {
+        var now = _approach.Stage.Page;
+        if (now != null && _home == home && !anew) return;
+        // Asked for again, the projects stay where they stood.
+        var held = _home == home && now is ProjectsPage seen ? seen.Order : [];
+        // Under a project nobody sees it change.
+        var fades = now != null && _home != home && _approach.Open == null;
+        _approach.Turn(home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : new ComingPage(home.ToString()), fades);
+        _home = home;
+    }
+
+    private bool SamePage(Place a, Place b) => a.Project == b.Project && a.ProjectPlace == b.ProjectPlace && In(a) == In(b);
 
     /// <summary>The environment in view, also where the place does not name it.</summary>
     private Guid? In(Place place) => place.Environment ?? _installation.Project(place.Project)?.Environments?.FirstOrDefault()?.Id;
 
-    private async Task<FrameworkElement> Page(Place place, IReadOnlyList<Guid> held)
+    private async Task<FrameworkElement> Page(ProjectSummary project, Place place)
     {
-        if (_installation.Project(place.Project) is not { } project)
-        {
-            return place.Home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : new ComingPage(place.Home.ToString());
-        }
         if (place.ProjectPlace != ProjectPlace.Services) return new ComingPage(place.ProjectPlace.ToString());
         var scene = await _installation.Scene(project, In(place), _arguments.Services);
         var map = new MapView(scene, Inks.Dark, _arguments.Scaling) { Room = new(24, BarRoom.Height + 32, 24, 92) };
@@ -161,6 +168,6 @@ internal sealed partial class WideFrame : UserControl
         await _installation.Load();
         Bar.Refresh();
         // The demo's maps do not change, and one that is looked at stays as it is.
-        if (Map == null) await Show();
+        Stage(_home, anew: true);
     }
 }

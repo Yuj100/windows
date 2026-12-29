@@ -13,6 +13,8 @@ internal static class Marks
 {
     public const string HardDrive = """<path d="M10 16h.01"/><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M21.946 12.013H2.054"/><path d="M6 16h.01"/>""";
 
+    private static readonly Dictionary<(CardMark, double), SvgImageSource> Pictures = [];
+
     /// <summary>The logo as it is, or null: then <see cref="Icon"/> has one in the text's colour.</summary>
     public static string? Logo(CardMark mark)
     {
@@ -43,17 +45,21 @@ internal static class Marks
     public static FrameworkElement Shown(CardMark mark, double size, Ground on = Ground.Page)
     {
         if (Logo(mark) is not { } svg) return new Grid { Width = size, Height = size, Children = { Icons.Drawn(Icon(mark), size * 0.75, Inks.Of("fg", on)) } };
-        var picture = new SvgImageSource();
-        var image = new Image { Source = picture, Width = size, Height = size };
-        image.Loaded += (_, _) => Draw();
+        var image = new Image { Width = size, Height = size };
+        image.Loaded += (_, _) => image.Source = Picture(mark, svg, Math.Round(size * image.XamlRoot.RasterizationScale));
         return image;
+    }
 
-        // As many points as it fills on this screen: one that is made smaller afterwards is jagged.
-        void Draw()
-        {
-            picture.RasterizePixelWidth = picture.RasterizePixelHeight = Math.Round(size * image.XamlRoot.RasterizationScale);
-            _ = picture.SetSourceAsync(new MemoryStream(Encoding.UTF8.GetBytes(svg)).AsRandomAccessStream());
-        }
+    /// <summary>
+    /// A logo with as many points as it fills on the screen: one that is made smaller afterwards is jagged. What was drawn once is
+    /// there at once the next time.
+    /// </summary>
+    private static SvgImageSource Picture(CardMark mark, string svg, double points)
+    {
+        if (Pictures.TryGetValue((mark, points), out var picture)) return picture;
+        Pictures[(mark, points)] = picture = new() { RasterizePixelWidth = points, RasterizePixelHeight = points };
+        _ = picture.SetSourceAsync(new MemoryStream(Encoding.UTF8.GetBytes(svg)).AsRandomAccessStream());
+        return picture;
     }
 
     /// <summary>An icon as a picture of its own, its lines in a colour.</summary>

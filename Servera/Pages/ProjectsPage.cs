@@ -2,25 +2,33 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Servera.Core.Frame;
 using Servera.Core.Model;
+using Servera.Frame;
 using Servera.Look;
 using Windows.Foundation;
 
 namespace Servera.Pages;
 
 /// <summary>Projects: each as its map, seen from afar, and its name.</summary>
-internal sealed partial class ProjectsPage : UserControl
+internal sealed partial class ProjectsPage : UserControl, ICards
 {
+    private readonly IReadOnlyList<ProjectTile> _tiles;
+
     /// <param name="held">The order they stood in when someone came to look, or none.</param>
     public ProjectsPage(Installation installation, Route route, IReadOnlyList<Guid> held)
     {
         var projects = installation.Projects.Held(held);
         Order = projects.Select(one => one.Id).ToArray();
         var tiles = new TileRows { MaxWidth = 1056, Margin = new(32, BarRoom.Height + 40, 32, 48) }.Named("Projects");
-        foreach (var project in projects) tiles.Children.Add(new ProjectTile(project, route));
+        _tiles = projects.Select(project => new ProjectTile(project, route)).ToArray();
+        foreach (var tile in _tiles) tiles.Children.Add(tile);
         Content = new ScrollViewer { Content = tiles, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     public IReadOnlyList<Guid> Order { get; }
+
+    public CardPlace? Find(Guid id, UIElement on) => _tiles.FirstOrDefault(one => one.Id == id)?.Place(on);
+
+    public void Away(IReadOnlyList<Guid> cards) { foreach (var tile in _tiles) tile.Away = cards.Contains(tile.Id); }
 
     private sealed partial class TileRows : Panel
     {

@@ -10,6 +10,7 @@ using Microsoft.UI;
 using Microsoft.UI.Text;
 using Servera.Core;
 using Servera.Core.Map;
+using Servera.Core.Model;
 using Windows.Foundation;
 using Windows.UI;
 
@@ -58,6 +59,29 @@ internal sealed partial class MapPainter : IDisposable
         _shadow = Shadow(blur: 24, y: 8, spread: 12, near: (2, 1, 0.04f));
         _shadowNear = Shadow(blur: 36, y: 16, spread: 14, near: (4, 2, 0.05f));
     }
+
+    /// <summary>
+    /// The first map takes a fifth of a second to draw, as all that draws has to be loaded for it: long enough to be seen when it
+    /// grows out of its card. So one that nobody sees is drawn before, on the side.
+    /// </summary>
+    public static Task Prepare() => Task.Run(() =>
+    {
+        var (web, store) = (Guid.NewGuid(), Guid.NewGuid());
+        var online = new ServiceState("online", null, null, null);
+        var services = new CanvasService[]
+        {
+            new(new(web, "web", "app", null, null, 0, 0), null, online, new Domain[] { new("web.example.com", "custom", new("live")) }, null, null, null, null, null),
+            new(new(store, "store", "database", null, null, 0, 300), new(new("image", null, "postgres:18")), online, null, new Volume[] { new(null, "store", null) }, null, null, null, null),
+        };
+        var scene = new MapScene(new(services, new Connection[] { new(web, store) }), new Dictionary<Guid, IReadOnlyList<double>> { [web] = new double[] { 1, 2, 1 } });
+        var eye = new MapEye { Bounds = scene.Bounds };
+        eye.See(400, 400, default, 0);
+        var device = CanvasDevice.GetSharedDevice();
+        using var picture = new CanvasRenderTarget(device, 400, 400, 96);
+        using var painter = new MapPainter(device, scene, dark: true, 96);
+        using var to = picture.CreateDrawingSession();
+        painter.Draw(to, eye, null, 0, moving: false);
+    });
 
     private float Pixels => _dpi / 96;
 
