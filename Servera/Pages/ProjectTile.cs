@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Servera.Core;
 using Servera.Core.Frame;
 using Servera.Core.Model;
+using Servera.Frame;
 using Servera.Look;
 using Windows.Foundation;
 
@@ -17,20 +18,21 @@ namespace Servera.Pages;
 internal sealed partial class ProjectTile : Panel
 {
     private const double FootHeight = 44;
+    private readonly ProjectSummary _project;
+    private readonly CardFace _face;
     private readonly Button _card;
     private readonly Grid _foot;
     private readonly ScaleTransform _size = new();
 
     public ProjectTile(ProjectSummary project, Route route)
     {
+        _project = project;
+        _face = new(project);
         var note = ProjectNote.Of(project);
-        var corner = new CornerRadius(DesignTokens.Corner("card"));
-        var map = new ProjectMap(project);
-        var edge = new Border { CornerRadius = corner, BorderThickness = new(1.5), BorderBrush = Inks.Of("border-strong"), Opacity = 0, IsHitTestVisible = false };
         _card = new Button
         {
-            CornerRadius = corner,
-            Content = new Grid { CornerRadius = corner, Background = Inks.Of("pane"), Children = { map, edge } },
+            CornerRadius = _face.CornerRadius,
+            Content = _face,
             RenderTransform = _size,
             RenderTransformOrigin = new(0.5, 0.5),
         }.Bare().Named($"{project.Name}, {note.Whole}");
@@ -41,18 +43,58 @@ internal sealed partial class ProjectTile : Panel
         Children.Add(_foot);
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
-        PointerEntered += (_, _) => Hover(true);
-        PointerExited += (_, _) => Hover(false);
-        PointerCanceled += (_, _) => Hover(false);
+        PointerEntered += (_, _) => _face.Near(true);
+        PointerExited += (_, _) => _face.Near(false);
+        PointerCanceled += (_, _) => _face.Near(false);
         // A card gives a little under the finger.
         _card.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Press(0.985)), true);
         _card.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => Press(1)), true);
         _card.PointerCaptureLost += (_, _) => Press(1);
+    }
 
-        void Hover(bool on)
+    public Guid Id => _project.Id;
+
+    /// <summary>Its page is on the way out of it or back, and is the card for so long.</summary>
+    public bool Away { set => _card.Opacity = value ? 0 : 1; }
+
+    /// <summary>Where the card is at rest, whatever a finger does to it.</summary>
+    public CardPlace Place(UIElement on)
+    {
+        var at = TransformToVisual(on).TransformPoint(default);
+        return new(new(at.X, at.Y, ActualWidth, Math.Round(ActualWidth / Tiles.Shape)), _face.CornerRadius.TopLeft, "pane", () => _face.Again());
+    }
+
+    /// <summary>What is on the card: the map, and an edge while the pointer is there.</summary>
+    private sealed partial class CardFace : Grid
+    {
+        private readonly ProjectSummary _project;
+        private readonly ProjectMap _map;
+        private readonly Border _edge;
+        private bool _near;
+
+        public CardFace(ProjectSummary project)
         {
-            map.Lively = on;
-            _ = Motion.To(edge, "Opacity", on ? 1 : 0, "surface");
+            _project = project;
+            _map = new(project);
+            CornerRadius = new(DesignTokens.Corner("card"));
+            Background = Inks.Of("pane");
+            _edge = new() { CornerRadius = CornerRadius, BorderThickness = new(1.5), BorderBrush = Inks.Of("border-strong"), Opacity = 0, IsHitTestVisible = false };
+            Children.Add(_map);
+            Children.Add(_edge);
+        }
+
+        public void Near(bool on, bool atOnce = false)
+        {
+            _near = _map.Lively = on;
+            _ = Motion.To(_edge, "Opacity", on ? 1 : 0, atOnce ? null : "surface");
+        }
+
+        /// <summary>The same once more.</summary>
+        public CardFace Again()
+        {
+            var again = new CardFace(_project);
+            if (_near) again.Near(true, atOnce: true);
+            return again;
         }
     }
 

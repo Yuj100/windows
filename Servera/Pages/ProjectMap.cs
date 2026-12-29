@@ -26,6 +26,7 @@ internal sealed partial class ProjectMap : Canvas
     private readonly ProjectSummary _project;
     private readonly Path _lines = new() { Stroke = Inks.Of("edge", On), StrokeThickness = 1, StrokeDashArray = [3, 3] };
     private readonly Storyboard _run;
+    private bool _lively;
 
     public ProjectMap(ProjectSummary project)
     {
@@ -38,8 +39,10 @@ internal sealed partial class ProjectMap : Canvas
 
     public bool Lively
     {
+        get => _lively;
         set
         {
+            _lively = value;
             _lines.Stroke = Inks.Of(value ? "fg-subtle" : "edge", On);
             if (value && Motion.On) _run.Begin(); else _run.Stop();
         }

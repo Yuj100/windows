@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Servera.Core.Model;
 using Servera.Frame;
 using Servera.Look;
+using Servera.Map;
 
 namespace Servera;
 
@@ -49,6 +50,7 @@ internal sealed partial class MainWindow : Window
         }
         _frame.Bar.Refresh();
         await _frame.Show();
+        if (_frame.Map == null) _ = MapPainter.Prepare();
 #if DEBUG || MEASURE
         if (_arguments.Measure is { } file && _frame.Map is { } map) { await map.Measure(file, _arguments); Close(); }
 #endif
