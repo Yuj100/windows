@@ -64,18 +64,19 @@ internal static class Parts
 
     public static Rectangle Hairline(Ground on) => new() { Height = 1, Fill = Inks.Of("border", on) };
 
-    /// <summary>What hangs from the bar over the page.</summary>
+    /// <summary>What hangs from the bar over the page, and in a small window over its edge.</summary>
     public static Flyout Over(UIElement content, double width) => new()
     {
         Content = content,
         Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
+        ShouldConstrainToRootBounds = false,
         FlyoutPresenterStyle = Floating(typeof(FlyoutPresenter), "panel", (Control.PaddingProperty, new Thickness(0)),
             (ScrollViewer.HorizontalScrollModeProperty, ScrollMode.Disabled), (ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled),
             (FrameworkElement.WidthProperty, width), (FrameworkElement.MaxWidthProperty, width), (FrameworkElement.MaxHeightProperty, 560.0)),
     };
 
     /// <summary>The system's own menu, on our ground.</summary>
-    public static MenuFlyout Menu() => new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, MenuFlyoutPresenterStyle = Floating(typeof(MenuFlyoutPresenter), "menu") };
+    public static MenuFlyout Menu() => new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, ShouldConstrainToRootBounds = false, MenuFlyoutPresenterStyle = Floating(typeof(MenuFlyoutPresenter), "menu") };
 
     /// <summary>What floats is opaque, a step lighter in the dark.</summary>
     private static Style Floating(System.Type what, string corner, params (DependencyProperty Property, object Value)[] more)

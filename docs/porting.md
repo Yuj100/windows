@@ -140,9 +140,10 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   with a count for how everything is ([The bar](https://github.com/servera-build/ios/blob/main/docs/design.md#the-bar)).
 - **It fits where Windows snaps it.** Half of a laptop's screen is 640 wide at 150% (1920 × 1080), and
   [Microsoft asks](https://learn.microsoft.com/windows/apps/desktop/modernize/ui/apply-snap-layout-menu) for a window that
-  goes down to 500. So the smallest is to be 500 × 330, not the 800 × 520 it has now. Below 700 the places leave the title
-  bar and stand in a line of their own under it, in the middle; the path, Search, +, the state and the person stay. The
-  phone's layout, with its pill at the foot, is not for a PC.
+  goes down to 500. So the smallest is 500 × 330. Below 700 the places leave the title bar and stand in a line of their own
+  under it, in the middle; the path, Search, +, the state and the person stay. The environments are in the project's menu
+  then, and the one that is not the usual one stands under its name. A page asks `BarRoom.Depth` where it begins. The phone's
+  layout, with its pill at the foot, is not for a PC.
 - **Coming closer.** A project's card grows into its map, a service's card into its page, and back. With animations
   turned off in Windows, pages only change over
   ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)). The first of them is here

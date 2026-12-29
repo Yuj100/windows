@@ -63,8 +63,8 @@ internal sealed partial class MapView : UserControl
         set { if (_dark != value) { _dark = value; Forget(); Wake(); } }
     }
 
-    /// <summary>What the bar and the pills cover.</summary>
-    public MapRoom Room { get; set { field = value; Fit(); } }
+    /// <summary>What the bar and the pills cover of a window so wide.</summary>
+    public required Func<double, MapRoom> Room { get; init; }
 
     internal static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -91,7 +91,7 @@ internal sealed partial class MapView : UserControl
         }
         catch (Exception e) when (Lost(e)) { return; }
         if (_scaling != null) _panel.SwapChain.TransformMatrix = Matrix3x2.CreateScale((float)(1 / XamlRoot.RasterizationScale));
-        _eye.See(width, height, Room, Now);
+        _eye.See(width, height, Room(ActualWidth), Now);
         // The new size is not seen before it is drawn.
         Draw(Now, moving: false);
         Wake();

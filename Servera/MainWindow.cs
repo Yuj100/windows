@@ -26,12 +26,14 @@ internal sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = 800;
-            presenter.PreferredMinimumHeight = 520;
+            // Where Windows snaps it to a part of the screen, it still fits. The size is in the screen's points.
+            _frame.OnScale(scale => (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(330 * scale)));
             if (arguments.Measure != null) presenter.Maximize();
         }
         Content = _frame;
         SetTitleBar(_frame.TitleBar);
+        _frame.OnScale(_ => End());
+        _frame.SizeChanged += (_, _) => End();
         Wear();
         _frame.ActualThemeChanged += (_, _) => Dress();
         _frame.Loaded += async (_, _) => await Open();
@@ -54,6 +56,16 @@ internal sealed partial class MainWindow : Window
 #if DEBUG || MEASURE
         if (_arguments.Measure is { } file && _frame.Map is { } map) { await map.Measure(file, _arguments); Close(); }
 #endif
+    }
+
+    /// <summary>
+    /// The SDK's title bar (2.7) takes the width of the window's buttons, which is in the screen's points, for one of its own. At
+    /// 200% it would leave twice their room.
+    /// </summary>
+    private void End()
+    {
+        var buttons = AppWindow.TitleBar.RightInset;
+        _frame.TitleBar.Margin = new(0, 0, buttons / _frame.XamlRoot.RasterizationScale - buttons, 0);
     }
 
     /// <summary>Light, dark, or as Windows is.</summary>
