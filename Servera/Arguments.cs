@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Servera;
 
 /// <summary>What the app was started with. These make a picture or a measurement quick, as in the other apps.</summary>
-/// <param name="At">The place to open: <c>/projects/storefront</c>.</param>
+/// <param name="At">The place to open: <c>/projects/storefront/logs</c>, <c>/settings</c>.</param>
 /// <param name="Dark">Dark or light, whatever Windows is set to.</param>
 /// <param name="Services">So many services instead of the project's own.</param>
 /// <param name="Scaling">The map drawn as at this scaling (1.5 is 150%), whatever the screen's is.</param>
