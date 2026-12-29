@@ -47,6 +47,11 @@ internal sealed partial class PlaceWords : Panel
         if (number < _words.Count) _words[number].Open();
     }
 
+    /// <summary>The word that has the keys, counted from 0.</summary>
+    public int? Taken => _words.FindIndex(word => word.Button.FocusState != FocusState.Unfocused) is >= 0 and var at ? at : null;
+
+    public void Take(int number) => _words[number].Button.Focus(FocusState.Programmatic);
+
     public void Refresh()
     {
         var place = _route.Place;

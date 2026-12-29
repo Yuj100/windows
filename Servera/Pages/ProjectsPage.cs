@@ -18,10 +18,23 @@ internal sealed partial class ProjectsPage : UserControl, ICards
     {
         var projects = installation.Projects.Held(held);
         Order = projects.Select(one => one.Id).ToArray();
-        var tiles = new TileRows { MaxWidth = 1056, Margin = new(32, BarRoom.Height + 40, 32, 48) }.Named("Projects");
+        var tiles = new TileRows { MaxWidth = 1056 }.Named("Projects");
         _tiles = projects.Select(project => new ProjectTile(project, route)).ToArray();
         foreach (var tile in _tiles) tiles.Children.Add(tile);
         Content = new ScrollViewer { Content = tiles, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // A card that comes into view for the keys comes out from under the bar.
+        tiles.BringIntoViewRequested += (_, e) =>
+        {
+            const double air = 8;
+            var (card, depth) = (e.TargetRect, BarRoom.Depth(ActualWidth) + air);
+            e.TargetRect = new(card.X, card.Y - depth, card.Width, card.Height + depth + air);
+        };
+        SizeChanged += (_, e) =>
+        {
+            var (width, wide) = (e.NewSize.Width, e.NewSize.Width >= BarRoom.Wide);
+            var side = wide ? 32 : 20;
+            tiles.Margin = new(side, BarRoom.Depth(width) + (wide ? 40 : 16), side, 48);
+        };
     }
 
     public IReadOnlyList<Guid> Order { get; }
@@ -29,6 +42,11 @@ internal sealed partial class ProjectsPage : UserControl, ICards
     public CardPlace? Find(Guid id, UIElement on) => _tiles.FirstOrDefault(one => one.Id == id)?.Place(on);
 
     public void Away(IReadOnlyList<Guid> cards) { foreach (var tile in _tiles) tile.Away = cards.Contains(tile.Id); }
+
+    /// <summary>The project whose card has the keys.</summary>
+    public Guid? Taken => _tiles.FirstOrDefault(one => one.Taken)?.Id;
+
+    public void Take(Guid id) => _tiles.FirstOrDefault(one => one.Id == id)?.Take();
 
     private sealed partial class TileRows : Panel
     {

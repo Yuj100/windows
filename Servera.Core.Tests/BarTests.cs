@@ -15,6 +15,25 @@ public class BarTests
     public void ThePlacesStandInTheMiddle(double width, double path, double places, double fits, double start, double wide) =>
         Assert.Equal((fits, start, wide), BarRoom.Fit(width, path, places, 170));
 
+    /// <summary>In a narrow window the places have a line of their own, and the page begins under it.</summary>
+    [Theory]
+    [InlineData(1400, 56, 12)]
+    [InlineData(700, 56, 5)]
+    [InlineData(699, 92, 10)]
+    [InlineData(485.6, 92, 10)]
+    public void ANarrowWindowHasTwoLines(double width, double depth, double air) =>
+        Assert.Equal((depth, air), (BarRoom.Depth(width), BarRoom.Air(4, width)));
+
+    /// <summary>The path has the room of the places, but for a little to take the window by.</summary>
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(400, 276)]
+    public void WithoutPlacesThePathHasTheirRoom(double path, double fits)
+    {
+        var bar = BarRoom.Fit(470, path, 0, 170);
+        Assert.Equal((fits, 0), (bar.Path, bar.Places));
+    }
+
     [Fact]
     public void NothingLeavesTheBar()
     {
@@ -26,7 +45,7 @@ public class BarTests
                 {
                     var bar = BarRoom.Fit(width, path, places, 170);
                     Assert.True(bar.Path + 8 <= bar.Start && bar.Start + bar.Places <= width - 170 - 8, $"{width} {path} {places}: {bar}");
-                    Assert.True(bar.Path >= Math.Min(Math.Min(path, BarRoom.LeastPath), width - 170 - 16), $"{width} {path} {places}: {bar}");
+                    Assert.True(bar.Path >= Math.Min(Math.Min(path, BarRoom.LeastPath), width - 170 - (places > 0 ? 16 : BarRoom.Grip)), $"{width} {path} {places}: {bar}");
                 }
             }
         }

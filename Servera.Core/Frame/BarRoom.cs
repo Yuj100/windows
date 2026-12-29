@@ -8,20 +8,31 @@ public static class BarRoom
 {
     /// <summary>As the dashboard's.</summary>
     public const double Height = 56;
+    /// <summary>What stands in it is on the line of the window's own buttons, which are lower than the bar.</summary>
+    public const double Line = 48;
+    /// <summary>In a window narrower than this the places have a line of their own, under that one.</summary>
+    public const double Wide = 700;
     /// <summary>From here on the bar has room for every name of the path and the state's words.</summary>
     public const double Roomy = 1100;
     public const double Gap = 8;
     /// <summary>The least the path keeps.</summary>
     public const double LeastPath = 140;
+    /// <summary>What stays free beside the path to take the window by, where there are no places after it.</summary>
+    public const double Grip = 24;
 
-    /// <summary>The room around a word of the places.</summary>
-    public static double Air(int words, double width) => width >= 1280 ? 12 : (words > 5 && width < Roomy) || width < 950 ? 5 : 8;
+    /// <summary>How much of the window the bar takes from the page, with both of its lines.</summary>
+    public static double Depth(double width) => width < Wide ? Height + PlacesHeight : Height;
+    public const double PlacesHeight = 36;
+
+    /// <summary>The room around a word of the places. In a line of their own they have it to themselves.</summary>
+    public static double Air(int words, double width) => width >= 1280 ? 12 : width < Wide ? 10 : (words > 5 && width < Roomy) || width < 950 ? 5 : 8;
 
     /// <summary>How wide the path is, and where the places start and how wide they are.</summary>
     /// <param name="actions">What stands at the end, the window's own buttons with it.</param>
     public static (double Path, double Start, double Places) Fit(double width, double path, double places, double actions)
     {
         var end = Math.Max(0, width - actions - Gap);
+        if (places <= 0) return (Math.Min(path, Math.Max(0, width - actions - Grip)), end, 0);
         places = Math.Min(places, Math.Max(0, end - Gap - Math.Min(path, LeastPath)));
         path = Math.Min(path, Math.Max(0, end - Gap - places));
         return (path, Math.Max(path + Gap, Math.Min((width - places) / 2, end - places)), places);

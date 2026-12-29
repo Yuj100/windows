@@ -23,7 +23,10 @@ internal sealed partial class WideFrame : UserControl
     private readonly Approach _approach = new();
     /// <summary>What has the keys when another page comes: else they would go to the first button of the bar.</summary>
     private readonly UserControl _page;
-    private readonly LinearGradientBrush _fade = new() { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+    private readonly LinearGradientBrush _fade = new() { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { new() { Offset = 0 }, new(), new() { Offset = 1 } } };
+    private readonly Border _shade = new() { VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+    /// <summary>Under the title bar: the places, where that has no room for them.</summary>
+    private readonly Border _line = new() { Height = BarRoom.PlacesHeight, Margin = new(8, BarRoom.Line, 8, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private HomePlace _home;
     private int _step;
 
@@ -37,8 +40,10 @@ internal sealed partial class WideFrame : UserControl
         Content = new Grid
         {
             Background = Inks.Of("bg"),
-            Children = { _page, new Border { Height = BarRoom.Height + 28, VerticalAlignment = VerticalAlignment.Top, Background = _fade, IsHitTestVisible = false }, new Border { VerticalAlignment = VerticalAlignment.Top, Child = TitleBar } },
+            Children = { _page, _shade, new Border { VerticalAlignment = VerticalAlignment.Top, Child = TitleBar }, _line },
         };
+        _shade.Background = _fade;
+        SizeChanged += (_, e) => Fold(e.NewSize.Width);
         AddKeys();
         AddHandler(PointerPressedEvent, new PointerEventHandler(Side), true);
         route.Changed += was =>
@@ -59,11 +64,28 @@ internal sealed partial class WideFrame : UserControl
     public void Dress()
     {
         var bg = Inks.Colour("bg");
-        _fade.GradientStops.Clear();
-        _fade.GradientStops.Add(new() { Color = bg, Offset = 0 });
-        _fade.GradientStops.Add(new() { Color = bg, Offset = (BarRoom.Height - 4) / (BarRoom.Height + 28) });
-        _fade.GradientStops.Add(new() { Color = Windows.UI.Color.FromArgb(0, bg.R, bg.G, bg.B), Offset = 1 });
+        (_fade.GradientStops[0].Color, _fade.GradientStops[1].Color, _fade.GradientStops[2].Color) = (bg, bg, Windows.UI.Color.FromArgb(0, bg.R, bg.G, bg.B));
         foreach (var page in _approach.Pages) { if (page.Tag is MapView map) map.Dark = Inks.Dark; }
+    }
+
+    /// <summary>The places go under the bar, or back into it.</summary>
+    private void Fold(double width)
+    {
+        const double fades = 28;
+        var depth = BarRoom.Depth(width);
+        if (_shade.Height == depth + fades) return;
+        _shade.Height = depth + fades;
+        _fade.GradientStops[1].Offset = (depth - 4) / (depth + fades);
+        var whole = width >= BarRoom.Wide;
+        if (Bar.Whole == whole) return;
+        var (taken, keys) = (Bar.Places.Taken, FocusManager.GetFocusedElement(XamlRoot) as DependencyObject);
+        if (whole) _line.Child = null;
+        Bar.Whole = whole;
+        if (!whole) (_line.Child, Bar.Places.Air) = (Bar.Places, BarRoom.Air(Bar.Places.Count, width));
+        TitleBar.Height = whole ? BarRoom.Height : BarRoom.Line;
+        if (taken is { } word) { UpdateLayout(); Bar.Places.Take(word); }
+        // A name of the path that had the keys is another one now.
+        else if (keys != null && VisualTreeHelper.GetParent(keys) == null) _page.Focus(FocusState.Programmatic);
     }
 
     // MARK: The page
@@ -95,11 +117,14 @@ internal sealed partial class WideFrame : UserControl
         var now = _approach.Stage.Page;
         if (now != null && _home == home && !anew) return;
         // Asked for again, the projects stay where they stood.
-        var held = _home == home && now is ProjectsPage seen ? seen.Order : [];
+        var (held, taken) = _home == home && now is ProjectsPage seen ? (seen.Order, seen.Taken) : ([], null);
         // Under a project nobody sees it change.
         var fades = now != null && _home != home && _approach.Open == null;
         _approach.Turn(home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : new ComingPage(home.ToString()), fades);
         _home = home;
+        if (taken is not { } card) return;
+        _approach.UpdateLayout();
+        (_approach.Stage.Page as ICards)?.Take(card);
     }
 
     private bool SamePage(Place a, Place b) => a.Project == b.Project && a.ProjectPlace == b.ProjectPlace && In(a) == In(b);
@@ -111,7 +136,10 @@ internal sealed partial class WideFrame : UserControl
     {
         if (place.ProjectPlace != ProjectPlace.Services) return new ComingPage(place.ProjectPlace.ToString());
         var scene = await _installation.Scene(project, In(place), _arguments.Services);
-        var map = new MapView(scene, Inks.Dark, _arguments.Scaling) { Room = new(24, BarRoom.Height + 32, 24, 92) };
+        var map = new MapView(scene, Inks.Dark, _arguments.Scaling)
+        {
+            Room = width => width < BarRoom.Wide ? new(16, BarRoom.Depth(width) + 32, 16, 80) : new(24, BarRoom.Depth(width) + 32, 24, 92),
+        };
         // A swap chain takes no part in its own opacity, but in that of what holds it.
         return new Grid { Tag = map, Children = { map } };
     }
@@ -133,8 +161,8 @@ internal sealed partial class WideFrame : UserControl
             var place = i;
             foreach (var pad in new[] { VirtualKey.Number1, VirtualKey.NumberPad1 })
             {
-                Key(pad + i, ctrl, () => Bar.Open(place));
-                Key(pad + i, none, () => Bar.Open(place));
+                Key(pad + i, ctrl, () => Bar.Places.Open(place));
+                Key(pad + i, none, () => Bar.Places.Open(place));
             }
         }
 

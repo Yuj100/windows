@@ -140,9 +140,10 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   with a count for how everything is ([The bar](https://github.com/servera-build/ios/blob/main/docs/design.md#the-bar)).
 - **It fits where Windows snaps it.** Half of a laptop's screen is 640 wide at 150% (1920 × 1080), and
   [Microsoft asks](https://learn.microsoft.com/windows/apps/desktop/modernize/ui/apply-snap-layout-menu) for a window that
-  goes down to 500. So the smallest is to be 500 × 330, not the 800 × 520 it has now. Below 700 the places leave the title
-  bar and stand in a line of their own under it, in the middle; the path, Search, +, the state and the person stay. The
-  phone's layout, with its pill at the foot, is not for a PC.
+  goes down to 500. So the smallest is 500 × 330. Below 700 the places leave the title bar and stand in a line of their own
+  under it, in the middle; the path, Search, +, the state and the person stay. The environments are in the project's menu
+  then, and the one that is not the usual one stands under its name. A page asks `BarRoom.Depth` where it begins. The phone's
+  layout, with its pill at the foot, is not for a PC.
 - **Coming closer.** A project's card grows into its map, a service's card into its page, and back. With animations
   turned off in Windows, pages only change over
   ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)). The first of them is here
@@ -185,7 +186,7 @@ A key alone does nothing while someone types or a dialog is open. In the termina
 | More keys | Ctrl+F searches this page too, beside `/`. Ctrl+W closes the window, F11 fills the screen |
 | Back | No arrow of its own in the bar: the mark and the path lead back, and Alt+Left and the mouse's button |
 | Menus | They stay where they fit on the screen, and lie over the window's edge when they must |
-| The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there |
+| The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there (`Servera/Frame/WindowKeeper.cs`) |
 | Contrast themes | The one place where our colours give way: text, grounds, edges and the focus take the system's `SystemColor…`, and what is chosen is not told by a shade alone. To be done before the first release |
 | Text size | The page grows with it; the bar, as high as it is, only up to 1.3 |
 

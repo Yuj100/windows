@@ -46,7 +46,7 @@ internal static class Marks
     {
         if (Logo(mark) is not { } svg) return new Grid { Width = size, Height = size, Children = { Icons.Drawn(Icon(mark), size * 0.75, Inks.Of("fg", on)) } };
         var image = new Image { Width = size, Height = size };
-        image.Loaded += (_, _) => image.Source = Picture(mark, svg, Math.Round(size * image.XamlRoot.RasterizationScale));
+        image.OnScale(scale => image.Source = Picture(mark, svg, Math.Round(size * scale)));
         return image;
     }
 

@@ -103,7 +103,7 @@ internal sealed partial class MapView
         using var picture = new CanvasRenderTarget(chain, chain.Size);
         using var painter = new MapPainter(chain.Device, _scene, _dark, chain.Dpi);
         var eye = new MapEye { Bounds = _scene.Bounds };
-        eye.See(_eye.Width, _eye.Height, Room, 0);
+        eye.See(_eye.Width, _eye.Height, _eye.Room, 0);
         way.Begin(eye, 0);
         var costs = new List<double>();
         for (var i = 0; i < 300; i++)

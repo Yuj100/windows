@@ -34,6 +34,19 @@ internal static class Parts
         return element;
     }
 
+    /// <summary>For what is drawn in the screen's points: when it is there, and again when its window is on a screen with another scale.</summary>
+    public static void OnScale(this FrameworkElement element, Action<double> draw)
+    {
+        XamlRoot? root = null;
+        double scale = 0;
+        // The root outlives its elements: one that listened on would stay with it.
+        element.Loaded += (_, _) => { Leave(); root = element.XamlRoot; root.Changed += Look; Look(root, null); };
+        element.Unloaded += (_, _) => Leave();
+
+        void Leave() { if (root != null) root.Changed -= Look; (root, scale) = (null, 0); }
+        void Look(XamlRoot sender, XamlRootChangedEventArgs? e) { if (sender.RasterizationScale != scale) draw(scale = sender.RasterizationScale); }
+    }
+
     /// <summary>A state, at a glance.</summary>
     /// <param name="busy">Something is under way: it breathes.</param>
     public static Ellipse Dot(Tone tone, bool busy = false)
@@ -51,18 +64,19 @@ internal static class Parts
 
     public static Rectangle Hairline(Ground on) => new() { Height = 1, Fill = Inks.Of("border", on) };
 
-    /// <summary>What hangs from the bar over the page.</summary>
+    /// <summary>What hangs from the bar over the page, and in a small window over its edge.</summary>
     public static Flyout Over(UIElement content, double width) => new()
     {
         Content = content,
         Placement = FlyoutPlacementMode.BottomEdgeAlignedRight,
+        ShouldConstrainToRootBounds = false,
         FlyoutPresenterStyle = Floating(typeof(FlyoutPresenter), "panel", (Control.PaddingProperty, new Thickness(0)),
             (ScrollViewer.HorizontalScrollModeProperty, ScrollMode.Disabled), (ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled),
             (FrameworkElement.WidthProperty, width), (FrameworkElement.MaxWidthProperty, width), (FrameworkElement.MaxHeightProperty, 560.0)),
     };
 
     /// <summary>The system's own menu, on our ground.</summary>
-    public static MenuFlyout Menu() => new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, MenuFlyoutPresenterStyle = Floating(typeof(MenuFlyoutPresenter), "menu") };
+    public static MenuFlyout Menu() => new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, ShouldConstrainToRootBounds = false, MenuFlyoutPresenterStyle = Floating(typeof(MenuFlyoutPresenter), "menu") };
 
     /// <summary>What floats is opaque, a step lighter in the dark.</summary>
     private static Style Floating(System.Type what, string corner, params (DependencyProperty Property, object Value)[] more)
