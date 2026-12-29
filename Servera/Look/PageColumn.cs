@@ -23,7 +23,7 @@ internal sealed partial class PageColumn : UserControl
         };
         SizeChanged += (_, e) =>
         {
-            var (width, wide) = (e.NewSize.Width, e.NewSize.Width >= BarRoom.Wide);
+            var (width, wide) = (e.NewSize.Width, e.NewSize.Width >= PageRoom.Wide);
             var side = wide ? 32 : 20;
             content.Margin = new(side, BarRoom.Depth(width) + (wide ? 40 : 16), side, 48);
         };

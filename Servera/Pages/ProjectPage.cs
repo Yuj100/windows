@@ -81,7 +81,7 @@ internal sealed partial class ProjectPage : UserControl
 
     private MapView NewMap() => new(_project.Scene, Inks.Dark, _scaling)
     {
-        Room = width => width < BarRoom.Wide ? new(16, BarRoom.Depth(width) + 32, 16, 80) : new(24, BarRoom.Depth(width) + 32, 24, 92),
+        Room = width => width < PageRoom.Wide ? new(16, BarRoom.Depth(width) + 32, 16, 80) : new(24, BarRoom.Depth(width) + 32, 24, 92),
         Opens = id => _route.OpenService(id),
     };
 }

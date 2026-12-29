@@ -35,7 +35,7 @@ internal sealed partial class ServicePage : UserControl
         foreach (var part in _parts) groups.Children.Add(part);
         if (Unwell(item) is { Children.Count: > 0 } unwell) groups.Children.Add(unwell);
         Content = new PageColumn(groups);
-        SizeChanged += (_, e) => { foreach (var part in _parts) part.Wide = e.NewSize.Width >= BarRoom.Wide; };
+        SizeChanged += (_, e) => { foreach (var part in _parts) part.Wide = e.NewSize.Width >= PageRoom.Wide; };
         _time.Tick += (_, _) => Tick();
         Loaded += (_, _) => Tick();
         Unloaded += (_, _) => _time.Stop();

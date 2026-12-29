@@ -10,8 +10,11 @@ public static class BarRoom
     public const double Height = 56;
     /// <summary>What stands in it is on the line of the window's own buttons, which are lower than the bar.</summary>
     public const double Line = 48;
-    /// <summary>In a window narrower than this the places have a line of their own, under that one.</summary>
-    public const double Wide = 700;
+    /// <summary>
+    /// In a window narrower than this the places have a line of their own, under that one: from here on the six words of a
+    /// function fit beside its name. It is the same for every page, so the bar never changes its height between two of them.
+    /// </summary>
+    public const double Wide = 900;
     /// <summary>From here on the bar has room for every name of the path and the state's words.</summary>
     public const double Roomy = 1100;
     public const double Gap = 8;
