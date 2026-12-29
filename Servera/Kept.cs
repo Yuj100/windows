@@ -16,29 +16,33 @@ internal sealed record Kept(Appearance Appearance = Appearance.Automatic, Window
     /// <summary>The appearance is another one: every window follows it at once.</summary>
     public static event Action? Changed;
 
-    public static Kept Now
+    public static Kept Now { get => field ??= Read() ?? new(); private set; }
+
+    /// <summary>What could not be written holds until the app is closed.</summary>
+    private static bool _unwritten;
+
+    /// <param name="change">Only this: another copy of the app can have written the rest since.</param>
+    public static void Keep(Func<Kept, Kept> change)
     {
-        get => field ??= Read();
-        set
+        var (was, there) = (Now, _unwritten ? null : Read());
+        Now = change(there ?? was);
+        if (Now != there)
         {
-            var was = Now;
-            if (value == was) return;
-            field = value;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(File)!);
-                System.IO.File.WriteAllText(File, JsonSerializer.Serialize(value, KeptFile.Default.Kept));
+                System.IO.File.WriteAllText(File, JsonSerializer.Serialize(Now, KeptFile.Default.Kept));
+                _unwritten = false;
             }
-            // It holds until the app is closed.
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (value.Appearance != was.Appearance) Changed?.Invoke();
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _unwritten = true; }
         }
+        if (Now.Appearance != was.Appearance) Changed?.Invoke();
     }
 
-    private static Kept Read()
+    private static Kept? Read()
     {
-        try { return JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), KeptFile.Default.Kept) ?? new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
+        try { return JsonSerializer.Deserialize(System.IO.File.ReadAllText(File), KeptFile.Default.Kept); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 }
 

@@ -31,7 +31,7 @@ internal sealed partial class WindowKeeper
         window.Closed += (_, _) => { rest.Stop(); Keep(); };
     }
 
-    private void Keep() => Kept.Now = Kept.Now with { Window = _spot };
+    private void Keep() => Kept.Keep(kept => kept with { Window = _spot });
 
     private void See()
     {
