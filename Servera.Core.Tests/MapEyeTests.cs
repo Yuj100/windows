@@ -194,4 +194,25 @@ public class MapEyeTests
     [InlineData(0.25, 0.7649)]
     [InlineData(0.5, 0.9614)]
     public void TheCurveIsTheDashboards(double t, double value) => Assert.Equal(value, Curve.OutSoft.At(t), 4);
+
+    [Fact]
+    public void ACardTheKeysAreOnComesOutFromUnderTheBar()
+    {
+        var eye = Eye();
+        eye.ZoomTo(1, new(0, 0), 0, 0);
+        var now = Run(eye, 0);
+        var was = eye.Camera;
+        // One that is in sight stays where it is.
+        eye.Reveal(new((100 - was.X), (200 - was.Y), 280, 80), 0.2, now);
+        now = Run(eye, now);
+        Assert.Equal(was, eye.Camera);
+        eye.Reveal(new(1500, 900, 280, 80), 0.2, now);
+        now = Run(eye, now);
+        var seen = eye.Camera.Screen(new(1500, 900, 280, 80));
+        Assert.Equal((1176, 708), (Math.Round(seen.Right, 6), Math.Round(seen.Bottom, 6)));
+        eye.Reveal(new(0, 0, 280, 80), 0.2, now);
+        Run(eye, now);
+        seen = eye.Camera.Screen(new(0, 0, 280, 80));
+        Assert.Equal((24, 88), (Math.Round(seen.X, 6), Math.Round(seen.Y, 6)));
+    }
 }

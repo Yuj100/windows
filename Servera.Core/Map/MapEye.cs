@@ -96,6 +96,17 @@ public sealed class MapEye
         GlideTo(Kept(goal with { X = goal.X + dx, Y = goal.Y + dy }), seconds, now);
     }
 
+    /// <summary>Brings a card out from under the bars and the window's edges, by the shortest way.</summary>
+    public void Reveal(MapBox card, double seconds, double now)
+    {
+        var at = Goal.Screen(card);
+        double dx = Into(at.X, at.Right, Room.Left, Width - Room.Right), dy = Into(at.Y, at.Bottom, Room.Top, Height - Room.Bottom);
+        if (dx != 0 || dy != 0) Slide(dx, dy, seconds, now);
+
+        // Of one that is larger than the room its beginning is seen.
+        static double Into(double from, double to, double start, double end) => from < start ? start - from : to > end ? Math.Max(start - from, end - to) : 0;
+    }
+
     /// <summary>The same for coming closer, about a point of the screen.</summary>
     public void SlideCloser(double factor, MapPoint about, double seconds, double now) => ZoomTo(Goal.Scale * factor, about, seconds, now);
 

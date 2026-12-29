@@ -21,6 +21,19 @@ public sealed class MapScene
         Bounds = MapLayout.Bounds(boxes.Values);
     }
 
+    public Card? Of(Guid id) => Cards.FirstOrDefault(card => card.Face.Id == id);
+
+    /// <summary>The next card that way, for the arrow keys: the closest one, and rather straight on than aside.</summary>
+    /// <param name="x">1 to the right, -1 to the left.</param>
+    /// <param name="y">1 down, -1 up.</param>
+    public Card? Beside(Card from, int x, int y)
+    {
+        return Cards.Where(card => On(card) > 1).MinBy(card => On(card) + 2 * Aside(card));
+
+        double On(Card card) => (card.Box.MidX - from.Box.MidX) * x + (card.Box.MidY - from.Box.MidY) * y;
+        double Aside(Card card) => Math.Abs((card.Box.MidX - from.Box.MidX) * y) + Math.Abs((card.Box.MidY - from.Box.MidY) * x);
+    }
+
     /// <summary>The card at a point of the world.</summary>
     public Card? Hit(MapPoint p) => Cards.LastOrDefault(card => card.Box.Contains(p));
 
