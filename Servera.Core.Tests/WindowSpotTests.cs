@@ -29,6 +29,20 @@ public class WindowSpotTests
         Assert.Equal(was, WindowSpot.Again(was, [Desk, Laptop]));
     }
 
+    [Theory]
+    [InlineData(-400, 0)] // Its title bar was on a screen above, which is gone.
+    [InlineData(-31, 0)]
+    [InlineData(-30, -30)] // Half of the title bar is still there.
+    [InlineData(1000, 320)] // Under the taskbar.
+    public void ItsTitleBarStaysInReach(int y, int opens)
+    {
+        var was = new WindowSpot(new(1500, y, 1000, 700), Laptop, Fills: true);
+        Assert.Equal(opens == y ? was : was with { At = new(920, opens, 1000, 700) }, WindowSpot.Again(was, [Laptop]));
+        // As long as the other one is there, it hangs between them.
+        var above = new Screen(new(0, -1080, 2560, 1080), 1);
+        if (y < 0) Assert.Equal(was, WindowSpot.Again(was, [Laptop, above]));
+    }
+
     [Fact]
     public void WithoutItsScreenItComesToOneThatIsThere()
     {
@@ -48,6 +62,9 @@ public class WindowSpotTests
         Assert.Equal(new WindowSpot(new(720, 540, 1200, 480), closer), WindowSpot.Again(was, [closer]));
         // Of two it is the one that has most of it.
         Assert.Equal(Desk, WindowSpot.Again(new(new(-900, 0, 1000, 700), Laptop with { Scale = 2 }), [smaller, Desk]).On);
+        // Not the one that has the widest piece: above is a strip of it, and half of its width below.
+        Screen above = new(new(0, -1080, 1920, 1080), 1), below = new(new(500, 0, 1920, 1080), 1);
+        Assert.Equal(below, WindowSpot.Again(new(new(0, -100, 1000, 700), Laptop), [above, below]).On);
     }
 
     [Fact]
