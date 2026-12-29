@@ -14,7 +14,7 @@ internal sealed partial class ProjectsPage : UserControl
     public ProjectsPage(Installation installation, Route route, IReadOnlyList<Guid> held)
     {
         var projects = installation.Projects.Held(held);
-        Order = [.. projects.Select(one => one.Id)];
+        Order = projects.Select(one => one.Id).ToArray();
         var tiles = new TileRows { MaxWidth = 1056, Margin = new(32, BarRoom.Height + 40, 32, 48) }.Named("Projects");
         foreach (var project in projects) tiles.Children.Add(new ProjectTile(project, route));
         Content = new ScrollViewer { Content = tiles, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

@@ -174,7 +174,7 @@ internal sealed partial class PathRow : Panel
         foreach (var child in Children) child.Measure(new(double.PositiveInfinity, available.Height));
         var gaps = Gap * Math.Max(0, Children.Count - 1);
         // Sizes are rounded to the screen's points on their way, and a name must not be cut for that.
-        var widths = PathPart.Share(available.Width - gaps + 1, [.. Children.Select((child, i) => new PathPart(child.DesiredSize.Width, _ways[i].Turn, _ways[i].Keeps))]);
+        var widths = PathPart.Share(available.Width - gaps + 1, Children.Select((child, i) => new PathPart(child.DesiredSize.Width, _ways[i].Turn, _ways[i].Keeps)).ToArray());
         for (var i = 0; i < widths.Length; i++) { if (widths[i] < Children[i].DesiredSize.Width) Children[i].Measure(new(widths[i], available.Height)); }
         return new(Children.Sum(child => child.DesiredSize.Width) + gaps, Children.Select(child => child.DesiredSize.Height).DefaultIfEmpty().Max());
     }
