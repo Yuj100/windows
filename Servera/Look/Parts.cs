@@ -29,17 +29,48 @@ internal static class Parts
         return button;
     }
 
-    /// <summary>A button with a word in it, on a ground of its own.</summary>
-    public static Button Pill(string word)
+    /// <summary>A round button with a sign in it.</summary>
+    /// <param name="filled">On a ground of its own.</param>
+    public static Button Round(string icon, string name, bool filled = false, double size = 20)
     {
-        var text = Text.Say(word, "body", weight: Microsoft.UI.Text.FontWeights.Medium);
-        text.Margin = new(16, 0, 16, 0);
-        var ground = new Border { Background = Inks.Of("surface-2"), CornerRadius = new(18), Height = 36, Child = text };
-        var button = Quiet(ground, word);
-        (button.Background, button.Padding) = (Inks.Of("surface-3"), new(0));
-        button.PointerEntered += (_, _) => ground.Background = Inks.Of("surface-3");
-        button.PointerExited += (_, _) => ground.Background = Inks.Of("surface-2");
+        var ground = new Border { Width = 36, Height = 36, CornerRadius = new(18), Child = Icons.Drawn(icon, size, Inks.Of("fg")) };
+        var button = Quiet(ground, name, name);
+        if (filled) button.On(ground, "surface-2", "surface-3");
         return button;
+    }
+
+    /// <summary>A button with a word in it, on a ground of its own.</summary>
+    /// <param name="main">The one thing to do: at most one of a page's.</param>
+    /// <param name="away">It leads out of the app.</param>
+    public static Button Pill(string word, bool main = false, bool away = false)
+    {
+        var ink = main ? "accent-fg" : "fg";
+        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(16, 0, 16, 0), Children = { Text.Say(word, "body", ink, Microsoft.UI.Text.FontWeights.Medium) } };
+        if (away) words.Children.Add(Icons.Drawn(Icons.ArrowUpRight, 16, Inks.Of(main ? ink : "fg-muted")));
+        var ground = new Border { CornerRadius = new(18), Height = 36, Child = words };
+        return Quiet(ground, word).On(ground, main ? "accent" : "surface-2", main ? "accent-hover" : "surface-3");
+    }
+
+    /// <summary>Its ground is always there, and another one under the pointer.</summary>
+    private static Button On(this Button button, Border ground, string usual, string near)
+    {
+        (button.Background, button.Padding, ground.Background) = (Inks.Of(near), new(0), Inks.Of(usual));
+        button.PointerEntered += (_, _) => ground.Background = Inks.Of(near);
+        button.PointerExited += (_, _) => ground.Background = Inks.Of(usual);
+        return button;
+    }
+
+    /// <summary>One line to type in.</summary>
+    public static TextBox Field(string prompt)
+    {
+        var field = new TextBox { PlaceholderText = prompt, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body"), MinHeight = 40, Padding = new(14, 9, 8, 9), CornerRadius = new(DesignTokens.Corner("control")), Foreground = Inks.Of("fg") }.Named(prompt);
+        foreach (var (state, ground, edge) in new[] { ("", "field", "field"), ("PointerOver", "field", "field"), ("Focused", "bg", "fg") })
+        {
+            (field.Resources[$"TextControlBackground{state}"], field.Resources[$"TextControlBorderBrush{state}"]) = (Inks.Of(ground), Inks.Of(edge));
+            (field.Resources[$"TextControlForeground{state}"], field.Resources[$"TextControlPlaceholderForeground{state}"]) = (Inks.Of("fg"), Inks.Of("fg-subtle"));
+        }
+        field.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(1.5);
+        return field;
     }
 
     /// <summary>Takes a value away: into the clipboard, and says for a moment that it is there.</summary>
@@ -53,7 +84,7 @@ internal static class Parts
         var times = 0;
         button.Click += async (_, _) =>
         {
-            if (!Taken(value, secret)) return;
+            if (!Take(value, secret)) return;
             var time = ++times;
             Says(true);
             await Task.Delay(1600);
@@ -64,8 +95,9 @@ internal static class Parts
         void Says(bool copied) { (copy.Opacity, done.Opacity) = copied ? (0, 1) : (1, 0); button.Named(copied ? "Copied" : name); }
     }
 
-    /// <returns>Whether it is in the clipboard.</returns>
-    private static bool Taken(string value, bool secret)
+    /// <summary>Into the clipboard.</summary>
+    /// <returns>Whether it is there.</returns>
+    public static bool Take(string value, bool secret = false)
     {
         var taken = new DataPackage();
         taken.SetText(value);
@@ -131,6 +163,15 @@ internal static class Parts
 
     /// <summary>The system's own menu, on our ground.</summary>
     public static MenuFlyout Menu() => new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, ShouldConstrainToRootBounds = false, MenuFlyoutPresenterStyle = Floating(typeof(MenuFlyoutPresenter), "menu") };
+
+    /// <param name="keys">What does the same: "Ctrl+C".</param>
+    public static MenuFlyoutItem Item(string name, Action act, string? keys = null)
+    {
+        var item = new MenuFlyoutItem { Text = name, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body") };
+        if (keys != null) item.KeyboardAcceleratorTextOverride = keys;
+        item.Click += (_, _) => act();
+        return item;
+    }
 
     /// <summary>What floats is opaque, a step lighter in the dark.</summary>
     private static Style Floating(System.Type what, string corner, params (DependencyProperty Property, object Value)[] more)

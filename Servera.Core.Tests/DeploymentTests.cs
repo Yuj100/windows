@@ -341,6 +341,50 @@ public class DeploymentTests
     }
 
     [Fact]
+    public void ItIsMendedOnceTheServiceIsWell()
+    {
+        static CanvasService Is(string state, bool? failed = null) => Service(Live) with { State = new(state, null, failed, null) };
+        Deployment bad = Failed("x"), skipped = Live with { Status = "skipped", StatusDetail = "CI failed: lint (failure)", LiveAt = null };
+        Assert.Same(bad, DeployProblem.Unmended([bad, Live], Is("down")));
+        Assert.Same(bad, DeployProblem.Unmended([bad, Live], Is("live", failed: true)));
+        // Its change was put back: nothing newer was deployed, and the service is well.
+        Assert.Null(DeployProblem.Unmended([bad, Live], Is("live")));
+        Assert.Null(DeployProblem.Unmended([bad, Live], Service(Live)));
+        // What was never deployed says nothing about the service.
+        Assert.Same(skipped, DeployProblem.Unmended([skipped, Live], Is("live")));
+        Assert.Null(DeployProblem.Unmended([Live, bad], Is("down", failed: true)));
+    }
+
+    [Fact]
+    public void WhereItWasHeldBackVisitorsHaveTheOneBefore()
+    {
+        var held = Failed("Not switched: / answers 500 on the new version. Visitors still have the version before.") with { CreatedAt = At(100) };
+        Assert.True(DeployProblem.LeftTheOneBefore(held, Service(Live)));
+        Assert.True(DeployProblem.LeftTheOneBefore(held, Service(Live) with { Next = held }));
+        Assert.False(DeployProblem.LeftTheOneBefore(Failed("container exited with code 1") with { CreatedAt = At(100) }, Service(Live)));
+        Assert.False(DeployProblem.LeftTheOneBefore(held, Service(null)));
+        Assert.False(DeployProblem.LeftTheOneBefore(held, Service(Live with { Status = "removed" })));
+        // Something newer is live, or on its way. One that waits for its checks is not yet.
+        Assert.False(DeployProblem.LeftTheOneBefore(held, Service(Live with { CreatedAt = At(200) })));
+        Assert.False(DeployProblem.LeftTheOneBefore(held, Service(Live) with { Next = Live with { Status = "building", CreatedAt = At(200) } }));
+        Assert.True(DeployProblem.LeftTheOneBefore(held, Service(Live) with { Next = Live with { Status = "waiting", CreatedAt = At(200) } }));
+    }
+
+    [Fact]
+    public void RowsThatReadTheSameSayWhoseTheyAre()
+    {
+        Guid ada = Guid.NewGuid(), grace = Guid.NewGuid();
+        Deployment One(string trigger, Guid? by = null, string? message = null) => Live with { Id = Guid.NewGuid(), Trigger = trigger, TriggeredBy = by, Source = Live.Source! with { Message = message ?? Live.Source.Message } };
+        Deployment pushed = One("push"), again = One("push"), put = One("redeploy", ada), other = One("redeploy", grace), another = One("push", message: "Another");
+        Assert.Empty(DeploymentWords.Alike([pushed, again, another]));
+        Assert.Equal(new HashSet<Guid> { pushed.Id, again.Id, put.Id }, DeploymentWords.Alike([pushed, again, put, another]));
+        Assert.Equal(new HashSet<Guid> { put.Id, other.Id }, DeploymentWords.Alike([put, other]));
+        // Those that nothing names have their person in the title.
+        Assert.Empty(DeploymentWords.Alike([.. new[] { ada, grace }.Select(by => One("manual", by) with { Source = new(), Config = Function })]));
+        Assert.Empty(DeploymentWords.Alike([]));
+    }
+
+    [Fact]
     public void OneThatWasHeldBackIsNoFailure()
     {
         static Deployment Held(string what, params string[]? lines) =>

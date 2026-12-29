@@ -13,7 +13,8 @@ internal sealed partial class PageColumn : UserControl
     public PageColumn(FrameworkElement content, double most = Narrow)
     {
         content.MaxWidth = most;
-        Content = new ScrollViewer { Content = content, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // It stands in the middle however wide its words are.
+        Content = new ScrollViewer { Content = new Grid { Children = { content } }, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         // What comes into view for the keys comes out from under the bar.
         content.BringIntoViewRequested += (_, e) =>
         {

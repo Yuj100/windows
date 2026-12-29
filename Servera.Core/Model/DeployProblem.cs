@@ -63,6 +63,18 @@ public sealed partial record DeployProblem(string Title, string? Detail = null, 
         all.FirstOrDefault(one => one.Status is "active" or "removed" || Of(one) != null) is { } last && Of(last) != null ? last : null;
 
     /// <summary>
+    /// The one in the list that nothing has mended yet. Once its change was put back, a failure is past without another
+    /// deployment, and the service is well.
+    /// </summary>
+    /// <param name="all">The newest first.</param>
+    public static Deployment? Unmended(IEnumerable<Deployment> all, CanvasService item) =>
+        BrokenNow(all) is { } last && (last.Status == "skipped" || item.Condition.Is == "down" || item.Condition.LastFailed == true) ? last : null;
+
+    /// <summary>It was held back, and visitors still have the version before: nothing newer is live or on its way.</summary>
+    public static bool LeftTheOneBefore(Deployment one, CanvasService item) => HeldFor(one.StatusDetail) != null && item.Deployment?.Status == "active"
+        && !new[] { item.Deployment, item.Next }.OfType<Deployment>().Any(other => other.CreatedAt > one.CreatedAt && (other.Status is "active" || other is { InProgress: true, Status: not "waiting" }));
+
+    /// <summary>
     /// What a deployment was held back for, from the sentence it ended with: "/checkout answers 500 on the new version". Null for
     /// one that ended in any other way.
     /// </summary>

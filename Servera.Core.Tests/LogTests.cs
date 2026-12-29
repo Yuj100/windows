@@ -122,4 +122,13 @@ public class LogTests
         Assert.Empty(LogLayout.Hits("Error", ""));
         Assert.Empty(LogLayout.Hits("", "x"));
     }
+
+    [Fact]
+    public void ASearchKeepsTheLinesWithTheWord()
+    {
+        LogLine[] all = [Line(1, "Error: an error"), Line(2, "all is well"), Line(3, "2 ERRORS")];
+        Assert.Equal([1, 3], LogLine.With("error", all).Select(line => line.Id));
+        Assert.Empty(LogLine.With("warning", all));
+        Assert.Same(all, LogLine.With("", all));
+    }
 }

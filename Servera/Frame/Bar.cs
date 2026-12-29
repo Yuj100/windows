@@ -117,11 +117,11 @@ internal sealed partial class Bar : Panel
         // the usual one under the service's name.
         void NamesOf(Guid id)
         {
-            var back = Parts.Quiet(new Grid { Width = 36, Children = { Icons.Drawn(Icons.ChevronLeft, 22, Inks.Of("fg")) } }, "Back", $"Back to {project.Name}");
+            var back = Parts.Quiet(new Grid { Width = 36, Children = { Icons.Drawn(Icons.ChevronLeft, 22, Inks.Of("fg")) } }, "Back", $"Back to {(place.Deployment != null ? "all deployments" : project.Name)}");
             back.Click += (_, _) => _route.Farther();
             _path.Add(back, when: Shown.Tight);
             var name = Parts.Quiet(new PathLabel(project.Name) { Leads = true }, project.Name, "Project");
-            name.Click += (_, _) => _route.Farther();
+            name.Click += (_, _) => _route.Go(_route.Place.LeaveService());
             _path.Add(name, Turn.First, PathPart.Known(project.Name, 80), Shown.Roomy);
             if (several)
             {

@@ -28,6 +28,13 @@ public static partial class DeploymentWords
 
     private static string? Some(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
+    /// <summary>
+    /// Those that read the same as another one: the same image or commit again, by another person or in another way, which tells
+    /// them apart. By who it was, not by a name, which may still be on its way.
+    /// </summary>
+    public static IReadOnlySet<Guid> Alike(IReadOnlyList<Deployment> all) => all.GroupBy(one => one.Title($"{one.TriggeredBy}", all))
+        .Where(same => same.DistinctBy(one => one.Who($"{one.TriggeredBy}")).Skip(1).Any()).SelectMany(same => same.Select(one => one.Id)).ToHashSet();
+
     extension(Deployment of)
     {
         /// <summary>Its commit, when it was built from one.</summary>

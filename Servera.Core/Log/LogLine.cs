@@ -23,6 +23,9 @@ public sealed partial record LogLine(long Id, DateTimeOffset At, string Text, bo
         return new(line.Seq, line.Ts, says, fails, under);
     }
 
+    /// <summary>Those with a word in them, whatever its capitals.</summary>
+    public static IReadOnlyList<LogLine> With(string word, IReadOnlyList<LogLine> lines) => word == "" ? lines : [.. lines.Where(line => line.Text.Contains(word, StringComparison.OrdinalIgnoreCase))];
+
     /// <summary>As it is read aloud.</summary>
     public string Spoken => $"{(Fails ? "Error, " : "")}{Format.Time(At)}, {Text.Trim()}";
 
