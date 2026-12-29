@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Servera.Core.Map;
+using Servera.Look;
 using Windows.System;
 using Windows.UI.ViewManagement;
 
@@ -52,7 +53,8 @@ internal sealed partial class MapView : UserControl
         ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.Scale;
         AddKeys();
         SizeChanged += (_, _) => Fit();
-        Loaded += (_, _) => { XamlRoot.Changed += (_, _) => Fit(); Fit(); Focus(FocusState.Programmatic); };
+        this.OnScale(_ => Fit());
+        Loaded += (_, _) => Focus(FocusState.Programmatic);
         Unloaded += (_, _) => Leave();
     }
 

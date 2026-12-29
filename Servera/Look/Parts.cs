@@ -34,6 +34,19 @@ internal static class Parts
         return element;
     }
 
+    /// <summary>For what is drawn in the screen's points: when it is there, and again when its window is on a screen with another scale.</summary>
+    public static void OnScale(this FrameworkElement element, Action<double> draw)
+    {
+        XamlRoot? root = null;
+        double scale = 0;
+        // The root outlives its elements: one that listened on would stay with it.
+        element.Loaded += (_, _) => { Leave(); root = element.XamlRoot; root.Changed += Look; Look(root, null); };
+        element.Unloaded += (_, _) => Leave();
+
+        void Leave() { if (root != null) root.Changed -= Look; (root, scale) = (null, 0); }
+        void Look(XamlRoot sender, XamlRootChangedEventArgs? e) { if (sender.RasterizationScale != scale) draw(scale = sender.RasterizationScale); }
+    }
+
     /// <summary>A state, at a glance.</summary>
     /// <param name="busy">Something is under way: it breathes.</param>
     public static Ellipse Dot(Tone tone, bool busy = false)
