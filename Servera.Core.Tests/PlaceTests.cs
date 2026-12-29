@@ -32,6 +32,9 @@ public class PlaceTests
         {
             Assert.Equal(place, Place.Of($"{At}?service={Other}&{rest}")!.ServicePlace);
         }
+        // An alert names the service it is about, and leads to the project's health.
+        Assert.Equal(new Place(Project: Project, Environment: Other, ProjectPlace: ProjectPlace.Health), Place.Of($"{At}/health?env={Other}&service={Other}"));
+        foreach (var name in new[] { "logs", "settings" }) Assert.Null(Place.Of($"{At}/{name}?service={Other}&tab=logs")!.Service);
         // Without a service it is the project's.
         Assert.Equal(new Place(Project: Project), Place.Of($"{At}?tab=logs&service=api"));
         foreach (var place in Enum.GetValues<ServicePlace>()) Assert.Equal(place, Place.Named(place.ToString().ToLowerInvariant()));

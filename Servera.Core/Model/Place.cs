@@ -62,9 +62,11 @@ public sealed record Place(
                     "settings" => ProjectPlace.Settings,
                     _ => ProjectPlace.Services,
                 });
+                // Under another word it says what an alert is about, and is not what is open.
+                if (place.ProjectPlace != ProjectPlace.Services) return place;
                 var name = Value(uri, "service");
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
-                return place with { ProjectPlace = ProjectPlace.Services, Service = service, ServicePlace = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview) };
+                return place with { Service = service, ServicePlace = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview) };
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;

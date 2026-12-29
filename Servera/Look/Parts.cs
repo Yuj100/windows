@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -42,7 +43,8 @@ internal static class Parts
     }
 
     /// <summary>Takes a value away: into the clipboard, and says for a moment that it is there.</summary>
-    public static Button Copy(string value, string name, Ground on)
+    /// <param name="secret">There is a password in it: Windows keeps it out of the list of what was copied (Win+V) and off the person's other devices.</param>
+    public static Button Copy(string value, string name, Ground on, bool secret = false)
     {
         var (copy, done) = (Icons.Drawn(Icons.Copy, 16, Inks.Of("fg-muted", on)), Icons.Drawn(Icons.Check, 16, Inks.Of("fg-muted", on)));
         done.Opacity = 0;
@@ -51,10 +53,7 @@ internal static class Parts
         var times = 0;
         button.Click += async (_, _) =>
         {
-            var taken = new DataPackage();
-            taken.SetText(value);
-            // Another program may be holding it.
-            try { Clipboard.SetContent(taken); } catch (System.Runtime.InteropServices.COMException) { return; }
+            if (!Taken(value, secret)) return;
             var time = ++times;
             Says(true);
             await Task.Delay(1600);
@@ -63,6 +62,23 @@ internal static class Parts
         return button;
 
         void Says(bool copied) { (copy.Opacity, done.Opacity) = copied ? (0, 1) : (1, 0); button.Named(copied ? "Copied" : name); }
+    }
+
+    /// <returns>Whether it is in the clipboard.</returns>
+    private static bool Taken(string value, bool secret)
+    {
+        var taken = new DataPackage();
+        taken.SetText(value);
+        var there = false;
+        try
+        {
+            there = Clipboard.SetContentWithOptions(taken, new() { IsAllowedInHistory = !secret, IsRoamable = !secret });
+            // Else it would go with the app.
+            if (there) Clipboard.Flush();
+        }
+        // Another program may be holding it.
+        catch (COMException) { }
+        return there;
     }
 
     /// <summary>What a screen reader calls it.</summary>

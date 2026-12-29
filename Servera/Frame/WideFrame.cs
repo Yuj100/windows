@@ -108,14 +108,26 @@ internal sealed partial class WideFrame : UserControl
         }
         var view = _approach.Come(project.Id, atOnce: was == null);
         // Also when it was on its way back and is turned around.
-        if (view.Pages.Page is ProjectPage there && there.Shows(project.Id, _installation.In(place))) { there.Show(place, atOnce: false); return; }
+        if (view.Pages.Page is ProjectPage there && there.Shows(project.Id, _installation.In(place)))
+        {
+            See(there.Open);
+            there.Show(place, atOnce: false);
+            return;
+        }
         var open = await _installation.Open(project, _installation.In(place), _arguments.Services);
         // Someone went on before it was there.
         if (step != _step) return;
         var page = new ProjectPage(_installation, _route, open, _arguments.Scaling);
         page.Show(place, atOnce: true);
         view.Turn(page);
-        // Now it knows all of its services.
+        See(open);
+    }
+
+    /// <summary>The bar knows all of its services now.</summary>
+    private void See(OpenProject open)
+    {
+        if (_installation.InView == open) return;
+        _installation.InView = open;
         Bar.Refresh();
     }
 

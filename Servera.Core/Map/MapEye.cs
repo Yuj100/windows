@@ -118,6 +118,13 @@ public sealed class MapEye
         Settle();
     }
 
+    /// <summary>Stands still for someone who has to know where a card is. What was about to be shown anew is shown before that.</summary>
+    public void Stand(double now)
+    {
+        if (_refitAt != null) { _refitAt = null; ShowAll(0, now); }
+        Hold();
+    }
+
     public void Pan(double dx, double dy, double now)
     {
         Hold();

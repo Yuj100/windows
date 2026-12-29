@@ -18,11 +18,21 @@ public class BarTests
     /// <summary>In a narrow window the places have a line of their own, and the page begins under it.</summary>
     [Theory]
     [InlineData(1400, 56, 12)]
-    [InlineData(700, 56, 5)]
-    [InlineData(699, 92, 10)]
+    [InlineData(960, 56, 8)] // Half of a screen of 1920.
+    [InlineData(900, 56, 5)]
+    [InlineData(899, 92, 10)]
     [InlineData(485.6, 92, 10)]
     public void ANarrowWindowHasTwoLines(double width, double depth, double air) =>
         Assert.Equal((depth, air), (BarRoom.Depth(width), BarRoom.Air(4, width)));
+
+    /// <summary>
+    /// Measured in the window: the six words of a function are 402 wide, and what stands at the end of the bar 297. As long as
+    /// the places are in the bar, a long name gives way before they do.
+    /// </summary>
+    [Theory]
+    [InlineData(BarRoom.Wide)]
+    [InlineData(1000)]
+    public void AllWordsOfAServiceFitBesideItsName(double width) => Assert.Equal(402, BarRoom.Fit(width - 16, 320, 402, 297).Places);
 
     /// <summary>The path has the room of the places, but for a little to take the window by.</summary>
     [Theory]

@@ -7,10 +7,10 @@ using Servera.Core.Model;
 namespace Servera.Pages;
 
 /// <summary>A service whose page is open, and where its answers come from.</summary>
-internal sealed record OpenService(Installation Installation, Guid? Environment, CanvasService Item)
+internal sealed record OpenService(Installation Installation, OpenProject Project, CanvasService Item)
 {
     /// <param name="what">"metrics?since=24h".</param>
-    public Task<T?> Ask<T>(string what, JsonTypeInfo<T> type) where T : class => Installation.Ask(Item.Service.Id, what, Environment, type);
+    public Task<T?> Ask<T>(string what, JsonTypeInfo<T> type) where T : class => Installation.Ask(Item.Service.Id, what, Project.Environment, type);
 }
 
 /// <summary>A part of a service's page.</summary>
