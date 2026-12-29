@@ -5,6 +5,7 @@ using Servera.Core;
 using Servera.Core.Frame;
 using Servera.Core.Model;
 using Servera.Look;
+using Servera.Map;
 using Windows.Foundation;
 
 namespace Servera.Frame;
@@ -65,7 +66,7 @@ internal sealed partial class Bar : Panel
     /// <summary>Says anew where the window is.</summary>
     public void Refresh()
     {
-        Places.Refresh();
+        Places.Refresh(_installation.Service(_route.Place));
         _state.Refresh();
         _person.Refresh();
         Names();
@@ -74,7 +75,7 @@ internal sealed partial class Bar : Panel
     private void Names()
     {
         _path.Clear();
-        _path.Add(Home());
+        _path.Add(Home(), when: _route.Place.Service == null ? Shown.Always : Shown.Roomy);
         if (_installation.Project(_route.Place.Project) is { } project) NamesIn(project);
         else _path.Add(new PathLabel(Workspace), Turn.Last);
         // A path that was cut and still is takes as much room as before, and would not be asked again what it wants.
@@ -99,6 +100,7 @@ internal sealed partial class Bar : Panel
         var here = environments.FirstOrDefault(one => one.Id == place.Environment) ?? environments.FirstOrDefault();
         var projects = _installation.Projects.ByUse().Select(one => (Says(one), one.Id == project.Id, (Action)(() => _route.Open(one.Id, _route.Place.ProjectPlace))));
         var beside = environments.Select(one => (one.Name, one == here, (Action)(() => _route.Go(_route.Place with { Environment = one.Id }))));
+        if (place.Service is { } open) { NamesOf(open); return; }
         if (several && !Whole)
         {
             // In a narrow window the project's menu has the environments too. Under its name stands the one in view, unless it is the usual one.
@@ -108,8 +110,35 @@ internal sealed partial class Bar : Panel
         }
         _path.Add(Menu(new(project.Name, menu: true, several), $"Project: {project.Name}", "Project", projects), several ? Turn.First : Turn.Last, several ? PathPart.Known(project.Name, 112) : 0);
         if (!several) return;
-        _path.Add(Text.Say("/", "lead", "fg-subtle").InBar());
+        _path.Add(Step());
         _path.Add(Menu(new(here!.Name, menu: true, several), $"Environment: {here.Name}", "Environment", beside), Turn.Last);
+
+        // Closer, the names before it lead back. Where there is little room an arrow stands for them, and an environment that is not
+        // the usual one under the service's name.
+        void NamesOf(Guid id)
+        {
+            var back = Parts.Quiet(new Grid { Width = 36, Children = { Icons.Drawn(Icons.ChevronLeft, 22, Inks.Of("fg")) } }, "Back", $"Back to {project.Name}");
+            back.Click += (_, _) => _route.Farther();
+            _path.Add(back, when: Shown.Tight);
+            var name = Parts.Quiet(new PathLabel(project.Name) { Leads = true }, project.Name, "Project");
+            name.Click += (_, _) => _route.Farther();
+            _path.Add(name, Turn.First, PathPart.Known(project.Name, 80), Shown.Roomy);
+            if (several)
+            {
+                _path.Add(Step(), when: Shown.Long);
+                _path.Add(Menu(new(here!.Name, menu: true) { Leads = true }, $"Environment: {here.Name}", "Environment", beside), Turn.Next, 80, Shown.Long);
+            }
+            var services = _installation.Services(place);
+            if (services.FirstOrDefault(one => one.Id == id) is not { } service) return;
+            _path.Add(Step(), when: Shown.Roomy);
+            var under = several && here != environments[0] ? here!.Name : null;
+            PathLabel label = new(service.Name, menu: services.Count > 1, under: under, image: Marks.Shown(service.Mark, 20)) { UnderWhenBrief = true };
+            var neighbours = services.OrderBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase).Select(one => (one.Said, one.Id == id, (Action)(() => _route.OpenService(one.Id, _route.Place.ServicePlace))));
+            // Alone in its project it is only its name.
+            _path.Add(services.Count > 1 ? Menu(label, under == null ? $"Service: {service.Name}" : $"Service: {service.Name}, {under}", "Service", neighbours) : label, Turn.Last);
+        }
+
+        static TextBlock Step() => Text.Say("/", "lead", "fg-subtle").InBar();
 
         // Only what is not as it should be needs words.
         static string Says(ProjectSummary one) => ProjectNote.Of(one) is { Tone: Tone.Danger or Tone.Warning } note ? $"{one.Name} – {note.Whole}" : one.Name;
@@ -144,9 +173,13 @@ internal sealed partial class Bar : Panel
         var width = Math.Min(available.Width, window);
         _state.Tight = _path.Tight = window < BarRoom.Roomy;
         if (Whole) Places.Air = BarRoom.Air(Places.Count, window);
-        foreach (var child in Children) child.Measure(new(double.PositiveInfinity, Line));
+        foreach (var child in Children) { if (child != _path) child.Measure(new(double.PositiveInfinity, Line)); }
+        var others = _actions.DesiredSize.Width + window - width;
+        // Three names in less than this would each be a few letters.
+        _path.Brief = _path.Tight || window - 2 * Edge - others - Places.DesiredSize.Width - 2 * BarRoom.Gap < 480;
+        _path.Measure(new(double.PositiveInfinity, Line));
         // The places stand in the middle of the window, not of what its buttons leave.
-        _fit = BarRoom.Fit(window - 2 * Edge, _path.DesiredSize.Width, Whole ? Places.DesiredSize.Width : 0, _actions.DesiredSize.Width + window - width);
+        _fit = BarRoom.Fit(window - 2 * Edge, _path.DesiredSize.Width, Whole ? Places.DesiredSize.Width : 0, others);
         _path.Measure(new(_fit.Path, Line));
         if (Whole) Places.Measure(new(_fit.Places, Line));
         // The line under it begins where it ends: what is in the title bar drags the window.
@@ -169,16 +202,21 @@ internal sealed partial class PathLabel : Panel
 {
     private const double Tall = 36, Arrow = 14, Gap = 6;
     private readonly bool _beside;
+    private const double Picture = 20;
     private readonly StackPanel _words = new();
-    private readonly FrameworkElement? _arrow;
+    private readonly TextBlock _name;
+    private readonly TextBlock? _under;
+    private readonly FrameworkElement? _arrow, _image;
 
     /// <param name="beside">There is another such name: where there is little room, neither has an arrow.</param>
     /// <param name="under">In small words below it.</param>
-    public PathLabel(string text, bool menu = false, bool beside = false, string? under = null)
+    /// <param name="image">What it is, before the name.</param>
+    public PathLabel(string text, bool menu = false, bool beside = false, string? under = null, FrameworkElement? image = null)
     {
         _beside = beside;
-        _words.Children.Add(Text.Say(text, "lead", weight: FontWeights.SemiBold).InBar());
-        if (under != null) _words.Children.Add(Text.Say(under, "micro", "fg-muted").InBar());
+        _words.Children.Add(_name = Text.Say(text, "lead", weight: FontWeights.SemiBold).InBar());
+        if (under != null) _words.Children.Add(_under = Text.Say(under, "micro", "fg-muted").InBar());
+        if (image != null) Children.Add(_image = image);
         Children.Add(_words);
         if (menu) Children.Add(_arrow = Icons.Drawn(Icons.ChevronDown, Arrow, Inks.Of("fg-subtle")));
     }
@@ -186,41 +224,59 @@ internal sealed partial class PathLabel : Panel
     /// <summary>With little room the arrow goes before the name does.</summary>
     public bool Tight { get; set { if (field != value) { field = value; InvalidateMeasure(); } } }
 
+    /// <summary>Something in it is open, whose name comes after it: it is quiet, and leads back.</summary>
+    public bool Leads { init { if (value) (_name.FontWeight, _name.Foreground) = (FontWeights.Normal, Inks.Of("fg-muted")); } }
+
+    /// <summary>What is below it has a place of its own in the path, as long as there is room for that.</summary>
+    public bool UnderWhenBrief { get; init { field = value; Brief = false; } }
+
+    public bool Brief { set { if (UnderWhenBrief && _under != null) _under.Visibility = value ? Visibility.Visible : Visibility.Collapsed; } }
+
     private double Side => Tight ? 6 : 10;
+    private double Before => Side + (_image == null ? 0 : Picture + Gap);
     private double After => _arrow is { Opacity: > 0 } ? Gap + Arrow : 0;
 
     protected override Size MeasureOverride(Size available)
     {
         _words.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-        var words = _words.DesiredSize.Width + 2 * Side;
+        _image?.Measure(new(Picture, Picture));
+        // At 125% each of these is rounded by itself, and a name that lacks a hair is cut by a whole letter.
+        var words = Before + Math.Ceiling(_words.DesiredSize.Width) + 1 + Side;
         if (_arrow != null) _arrow.Opacity = Tight && (_beside || words + Gap + Arrow > available.Width) ? 0 : 1;
         _arrow?.Measure(new(Arrow, Tall));
         var width = Math.Min(available.Width, words + After);
-        _words.Measure(new(Math.Max(0, width - 2 * Side - After), double.PositiveInfinity));
+        _words.Measure(new(Math.Max(0, width - Before - Side - After), double.PositiveInfinity));
         return new(width, Math.Max(Tall, _words.DesiredSize.Height));
     }
 
     protected override Size ArrangeOverride(Size size)
     {
-        _words.Arrange(new(Side, (size.Height - _words.DesiredSize.Height) / 2, Math.Max(0, size.Width - 2 * Side - After), _words.DesiredSize.Height));
+        _image?.Arrange(new(Side, (size.Height - Picture) / 2, Picture, Picture));
+        _words.Arrange(new(Before, (size.Height - _words.DesiredSize.Height) / 2, Math.Max(0, size.Width - Before - Side - After), _words.DesiredSize.Height));
         _arrow?.Arrange(new(size.Width - Side - Arrow, 0, Arrow, size.Height));
         return size;
     }
 }
 
+/// <summary>When a part of the path is there: where it says less, where it has room for its names, or only where it has room for all of them.</summary>
+internal enum Shown { Always, Tight, Roomy, Long }
+
 /// <summary>The names of the path beside each other. Where they have less room than they want, one after the other gives way.</summary>
 internal sealed partial class PathRow : Panel
 {
     private const double Gap = 2;
-    private readonly List<(Turn Turn, double Keeps)> _ways = [];
+    private readonly List<(Turn Turn, double Keeps, Shown When)> _ways = [];
 
-    public bool Tight { get; set { field = value; foreach (var child in Children) Dress(child); } }
+    public bool Tight { get; set { if (field != value) { field = value; Dress(); } } }
 
-    public void Add(UIElement part, Turn turn = Turn.Never, double keeps = 0)
+    /// <summary>Not even with less in it than usual there is room for all of its names.</summary>
+    public bool Brief { get; set { if (field != value) { field = value; Dress(); } } }
+
+    public void Add(UIElement part, Turn turn = Turn.Never, double keeps = 0, Shown when = Shown.Always)
     {
-        Dress(part);
-        _ways.Add((turn, keeps));
+        _ways.Add((turn, keeps, when));
         Children.Add(part);
+        Dress(part, when);
     }
 
     public void Clear()
@@ -229,12 +285,20 @@ internal sealed partial class PathRow : Panel
         Children.Clear();
     }
 
-    private void Dress(UIElement part) { if ((part as PathLabel ?? (part as ContentControl)?.Content as PathLabel) is { } name) name.Tight = Tight; }
+    private void Dress() { for (var i = 0; i < Children.Count; i++) Dress(Children[i], _ways[i].When); }
+
+    private void Dress(UIElement part, Shown when)
+    {
+        part.Visibility = when switch { Shown.Tight => Tight, Shown.Roomy => !Tight, Shown.Long => !Brief, _ => true } ? Visibility.Visible : Visibility.Collapsed;
+        if ((part as PathLabel ?? (part as ContentControl)?.Content as PathLabel) is { } name) (name.Tight, name.Brief) = (Tight, Brief);
+    }
+
+    private double Gaps => Gap * Math.Max(0, Children.Count(child => child.Visibility == Visibility.Visible) - 1);
 
     protected override Size MeasureOverride(Size available)
     {
         foreach (var child in Children) child.Measure(new(double.PositiveInfinity, available.Height));
-        var gaps = Gap * Math.Max(0, Children.Count - 1);
+        var gaps = Gaps;
         // Sizes are rounded to the screen's points on their way, and a name must not be cut for that.
         var widths = PathPart.Share(available.Width - gaps + 1, Children.Select((child, i) => new PathPart(child.DesiredSize.Width, _ways[i].Turn, _ways[i].Keeps)).ToArray());
         for (var i = 0; i < widths.Length; i++) { if (widths[i] < Children[i].DesiredSize.Width) Children[i].Measure(new(widths[i], available.Height)); }
@@ -246,6 +310,7 @@ internal sealed partial class PathRow : Panel
         double x = 0;
         foreach (var child in Children)
         {
+            if (child.Visibility == Visibility.Collapsed) continue;
             // Of the gap a hair is the name's: at 125% its room is rounded, and it would be cut.
             child.Arrange(new(x, (size.Height - child.DesiredSize.Height) / 2, child.DesiredSize.Width + 1, child.DesiredSize.Height));
             x += child.DesiredSize.Width + Gap;

@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Servera.Core.Frame;
-using Servera.Core.Model;
 using Servera.Look;
 using Windows.Foundation;
 
@@ -49,15 +48,12 @@ internal sealed partial class CrossingView : Grid
 
     public Turns Pages { get; } = new();
 
-    /// <summary>What it shows.</summary>
-    public Place? Place { get; private set; }
-
     /// <summary>It has a way to go that it has not begun.</summary>
     public bool Waits => _crossing.Way != _way;
 
-    public void Turn(FrameworkElement page, Place place)
+    /// <summary>What it shows from now on.</summary>
+    public void Turn(FrameworkElement page)
     {
-        Place = place;
         var first = Pages.Page == null;
         Pages.Turn(page, fades: !first);
         if (first && _crossing.Opens) Appear();

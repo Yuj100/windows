@@ -1,8 +1,16 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Servera.Core.Map;
 using Servera.Core.Model;
 
 namespace Servera;
+
+/// <summary>A project in one of its environments, as its pages have it.</summary>
+internal sealed record OpenProject(ProjectSummary Project, Guid? Environment, Canvas Canvas, MapScene Scene)
+{
+    public CanvasService? Service(Guid id) => Canvas.Services.FirstOrDefault(one => one.Service.Id == id);
+}
 
 /// <summary>What every page of an installation shares. For now it is the demo, which is asked as an installation is.</summary>
 internal sealed class Installation
@@ -24,17 +32,46 @@ internal sealed class Installation
         Needs = NeedsList.Read(await _http.GetStringAsync("needs"));
     }
 
-    /// <param name="environment">Without one, the one the project opens with.</param>
-    /// <param name="services">So many services instead of the project's own.</param>
-    public async Task<MapScene> Scene(ProjectSummary project, Guid? environment, int? services = null)
+    /// <summary>The environment in view, also where the place does not name it.</summary>
+    public Guid? In(Place place) => place.Environment ?? Project(place.Project)?.Environments?.FirstOrDefault()?.Id;
+
+    /// <summary>The project that was opened last, with all that its pages need.</summary>
+    private OpenProject? _open;
+
+    /// <summary>The services beside each other in a project, or in what the list of projects knows of it.</summary>
+    public IReadOnlyList<ServiceBrief> Services(Place place)
     {
-        environment ??= project.Environments?.FirstOrDefault()?.Id;
+        if (_open is { } open && open.Project.Id == place.Project && open.Environment == In(place)) return open.Canvas.Services.Select(ServiceBrief.Of).ToArray();
+        var project = Project(place.Project);
+        // The list knows the environment a project opens with.
+        return project != null && In(place) == project.Environments?.FirstOrDefault()?.Id ? (project.Preview ?? []).Select(ServiceBrief.Of).ToArray() : [];
+    }
+
+    public ServiceBrief? Service(Place place) => Services(place).FirstOrDefault(one => one.Id == place.Service);
+
+    /// <param name="services">So many services instead of the project's own.</param>
+    public async Task<OpenProject> Open(ProjectSummary project, Guid? environment, int? services = null)
+    {
         var canvas = await _http.GetFromJsonAsync($"projects/{project.Id}/canvas?environment={environment}", Answers.Default.Canvas);
+        var scene = await Scene(project, environment, canvas!, services);
+        return _open = new(project, environment, canvas!, scene);
+    }
+
+    /// <summary>What a service answers about itself, or null when it does not.</summary>
+    /// <param name="what">"metrics?since=24h".</param>
+    public async Task<T?> Ask<T>(Guid service, string what, Guid? environment, JsonTypeInfo<T> type) where T : class
+    {
+        try { return await _http.GetFromJsonAsync($"services/{service}/{what}{(what.Contains('?') ? '&' : '?')}environment={environment}", type); }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return null; }
+    }
+
+    private async Task<MapScene> Scene(ProjectSummary project, Guid? environment, Canvas canvas, int? services)
+    {
         var observed = await _http.GetFromJsonAsync($"projects/{project.Id}/observability?environment={environment}&metric=requests&since=1h", Answers.Default.Observed);
         var pulses = MapScene.Pulses(observed);
 #if DEBUG || MEASURE
-        if (services is { } count) return Map.ManyServices.Scene(canvas!, pulses, count);
+        if (services is { } count) return Map.ManyServices.Scene(canvas, pulses, count);
 #endif
-        return new MapScene(canvas!, pulses);
+        return new MapScene(canvas, pulses);
     }
 }

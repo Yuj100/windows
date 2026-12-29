@@ -45,11 +45,8 @@ internal sealed partial class MainWindow : Window
     {
         Dress();
         await _installation.Load();
-        // As in the other apps' demo, a project can be called by its name.
-        if (_arguments.At?.Split('/') is ["", "projects", var name, .. var rest] && _installation.Projects.FirstOrDefault(one => one.Name == name) is { } project)
-        {
-            _route.Go(Place.Of(string.Join('/', ["/projects", project.Id.ToString(), .. rest]))!);
-        }
+        // As in the other apps' demo, a project and its services can be called by their names.
+        if (_arguments.At is { } at && Place.Of(at, _installation.Projects) is { } place) _route.Start(place);
         _frame.Bar.Refresh();
         await _frame.Show();
         if (_frame.Map == null) _ = MapPainter.Prepare();

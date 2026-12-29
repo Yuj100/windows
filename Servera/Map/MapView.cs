@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Servera.Core.Map;
+using Servera.Frame;
 using Servera.Look;
 using Windows.System;
 using Windows.UI.ViewManagement;
@@ -18,16 +19,20 @@ namespace Servera.Map;
 /// <summary>
 /// A project's map in the window. It draws a frame only while something moves, and then one for each of the screen's.
 /// </summary>
-internal sealed partial class MapView : UserControl
+internal sealed partial class MapView : UserControl, ICards
 {
     private readonly MapScene _scene;
     private readonly MapEye _eye = new();
     private readonly CanvasSwapChainPanel _panel = new();
+    private readonly MapKeys _keys;
+    private MapCamera _laid;
     private readonly double? _scaling;
     private MapPainter? _painter;
     private bool _dark;
     private bool _runs;
     private Guid? _near;
+    /// <summary>The cards whose pages are out, and those that are not drawn any more.</summary>
+    private IReadOnlyList<Guid> _away = Array.Empty<Guid>(), _gone = Array.Empty<Guid>();
     private Press? _press;
     private (MapPoint At, double Time)? _ground;
 
@@ -47,7 +52,8 @@ internal sealed partial class MapView : UserControl
         (_scene, _dark, _scaling) = (scene, dark, scaling);
         _eye.Bounds = scene.Bounds;
         _eye.Still = !new UISettings().AnimationsEnabled;
-        Content = _panel;
+        _keys = new(scene, Open, card => { _eye.Reveal(card.Box, 0.22, Now); Wake(); });
+        Content = new Grid { Children = { _panel, _keys } };
         IsTabStop = true;
         UseSystemFocusVisuals = false;
         ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.Scale;
@@ -65,6 +71,11 @@ internal sealed partial class MapView : UserControl
 
     /// <summary>What the bar and the pills cover of a window so wide.</summary>
     public required Func<double, MapRoom> Room { get; init; }
+
+    /// <summary>A card was pressed.</summary>
+    public required Action<Guid> Opens { get; init; }
+
+    private void Open(Guid card) => Opens(card);
 
     internal static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -94,6 +105,7 @@ internal sealed partial class MapView : UserControl
         _eye.See(width, height, Room(ActualWidth), Now);
         // The new size is not seen before it is drawn.
         Draw(Now, moving: false);
+        Lay(moving: false);
         Wake();
     }
 
@@ -111,6 +123,7 @@ internal sealed partial class MapView : UserControl
         Step(now);
         var more = _eye.Tick(now);
         more |= Draw(now, more);
+        if (more || _laid != _eye.Camera) Lay(more);
         // The lines of the card that is pointed at run for as long as it is.
         if (more || (_near != null && !_eye.Still) || Steps) return;
         CompositionTarget.Rendering -= Frame;
@@ -124,6 +137,7 @@ internal sealed partial class MapView : UserControl
         try
         {
             _painter ??= new MapPainter(chain.Device, _scene, _dark, chain.Dpi);
+            _painter.Away = _gone;
             bool behind;
             using (var to = chain.CreateDrawingSession(Colors.Transparent)) behind = _painter.Draw(to, _eye, _near, _eye.Still ? 0 : now, moving);
             Drawn(now);
@@ -156,6 +170,53 @@ internal sealed partial class MapView : UserControl
         Forget();
         _panel.RemoveFromVisualTree();
     }
+
+    // MARK: The cards, for the pages that grow out of them
+
+    private void Lay(bool moving)
+    {
+        _laid = _eye.Camera;
+        _keys.Lay(OnScreen, moving);
+    }
+
+    private MapBox OnScreen(MapScene.Card card)
+    {
+        var box = _eye.Camera.Screen(card.Box with { Height = MapLayout.CardHeight });
+        return new(box.X * Unit, box.Y * Unit, box.Width * Unit, box.Height * Unit);
+    }
+
+    public CardPlace? Find(Guid id, UIElement on)
+    {
+        if (!_eye.Ready || _scene.Of(id) is not { } card) return null;
+        // What it grows out of stands still.
+        _eye.Hold();
+        var (box, at) = (OnScreen(card), TransformToVisual(on).TransformPoint(default));
+        return new(box with { X = box.X + at.X, Y = box.Y + at.Y }, 20 * _eye.Camera.Scale * Unit, "surface", () => Face(card));
+    }
+
+    private Image Face(MapScene.Card card)
+    {
+        var face = new Image { Stretch = Stretch.Fill };
+        try { face.Source = _painter?.Alone(card, _eye.Camera.Scale); }
+        catch (Exception e) when (Lost(e)) { }
+        return face;
+    }
+
+    public async void Away(IReadOnlyList<Guid> cards)
+    {
+        if (cards.SequenceEqual(_away)) return;
+        var goes = cards.Except(_away).Any();
+        _away = cards;
+        // The pointer is on the page now.
+        if (cards.Count > 0) _near = null;
+        // The map is there at once, and the page that lies over the card a little later: between them there would be a hole.
+        if (goes) await Motion.Seen();
+        if (_away != cards) return;
+        _gone = cards;
+        Draw(Now, moving: false);
+    }
+
+    public void Take(Guid id, bool seen) => _keys.Take(id, seen);
 
     // What a measurement does before a frame, and what it notes after one (MapMeasure.cs).
     partial void Step(double now);
@@ -209,13 +270,22 @@ internal sealed partial class MapView : UserControl
             var (since, from) = press.Trail.Peek();
             if (now - press.Trail.Last().Time < 0.05 && now - since > 0.005) _eye.Fling((at.X - from.X) / (now - since), (at.Y - from.Y) / (now - since), now);
         }
-        else if (_scene.Hit(_eye.Camera.World(at)) == null)
+        else if (_scene.Hit(_eye.Camera.World(at)) is { } card) Opens(card.Face.Id);
+        else
         {
             // Twice on the ground comes closer.
             if (_ground is { } was && now - was.Time < 0.5 && Distance(was.At, at) < 6) { _ground = null; _eye.ZoomTo(_eye.Camera.Scale * 1.6, at, 0.32, now); }
             else _ground = (at, now);
         }
         Wake();
+    }
+
+    /// <summary>A finger that does not move the map opens what it is on.</summary>
+    protected override void OnTapped(TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != PointerDeviceType.Touch) return;
+        var at = e.GetPosition(this);
+        if (_scene.Hit(_eye.Camera.World(new(at.X / Unit, at.Y / Unit))) is { } card) Opens(card.Face.Id);
     }
 
     protected override void OnPointerCaptureLost(PointerRoutedEventArgs e) => _press = null;
@@ -273,6 +343,16 @@ internal sealed partial class MapView : UserControl
     private static double Distance(MapPoint a, MapPoint b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     // MARK: The keys
+
+    /// <summary>The arrows go from card to card by where they stand.</summary>
+    protected override void OnKeyDown(KeyRoutedEventArgs e)
+    {
+        (int, int)? way = e.Key switch { VirtualKey.Left => (-1, 0), VirtualKey.Right => (1, 0), VirtualKey.Up => (0, -1), VirtualKey.Down => (0, 1), _ => null };
+        // With Alt they lead back and forward.
+        if (way is not var (x, y) || e.KeyStatus.IsMenuKeyDown) return;
+        _keys.Go(x, y);
+        e.Handled = true;
+    }
 
     private void AddKeys()
     {
