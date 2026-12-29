@@ -85,8 +85,14 @@ public static class Format
     /// <summary>"14:02".</summary>
     public static string Clock(DateTimeOffset at) => at.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
 
+    /// <summary>"14:02:09".</summary>
+    public static string Time(DateTimeOffset at) => at.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>A day and a time without the year: "4 Mar, 17:05".</summary>
+    public static string DayTime(DateTimeOffset at) => $"{at.LocalDateTime.ToString("d MMM", CultureInfo.InvariantCulture)}, {Clock(at)}";
+
     /// <summary>"16 Dec 2026, 11:40:25".</summary>
-    public static string DateTime(DateTimeOffset at) => $"{Date(at)}, {at.LocalDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
+    public static string DateTime(DateTimeOffset at) => $"{Date(at)}, {Time(at)}";
 
     /// <summary>
     /// When something happened, after what happened: "at 14:02", "yesterday around 14:02", "on 12 December at 14:02". A line

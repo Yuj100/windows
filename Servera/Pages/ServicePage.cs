@@ -27,7 +27,7 @@ internal sealed partial class ServicePage : UserControl
         _head = new(item.Condition.Word);
         var groups = new StackPanel { Spacing = 40, Children = { _head } };
         if (Needs(route, item) is { Children.Count: > 0 } needs) groups.Children.Add(needs);
-        var reach = new ServiceReach(open, () => route.Go(route.Place with { ServicePlace = ServicePlace.Settings }));
+        var reach = new ServiceReach(open, () => route.Go(route.Place.In(ServicePlace.Settings)));
         _parts.Add(item.Service.Kind == "database" ? new ConnectionString(open, reach) : reach);
         // Nothing measures the runs of a scheduled job.
         if (item.Schedule != null) _parts.Add(new ServiceRuns(open));
@@ -76,7 +76,7 @@ internal sealed partial class ServicePage : UserControl
         }
         return pane;
 
-        void Go(ServicePlace at) => route.Go(route.Place with { ServicePlace = at });
+        void Go(ServicePlace at) => route.Go(route.Place.In(at));
     }
 
     /// <summary>Only the replicas that are not well, while the others keep it online.</summary>

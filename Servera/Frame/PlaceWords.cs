@@ -79,7 +79,7 @@ internal sealed partial class PlaceWords : UserControl
         string current;
         if (place.Service != null)
         {
-            words = (service?.Places ?? []).Select(one => (one.ToString(), (Action)(() => _route.Go(_route.Place with { ServicePlace = one })))).ToArray();
+            words = (service?.Places ?? []).Select(one => (one.ToString(), (Action)(() => _route.Go(_route.Place.In(one))))).ToArray();
             current = (service?.In(place.ServicePlace) ?? place.ServicePlace).ToString();
         }
         else if (place.Project != null)

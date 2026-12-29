@@ -35,7 +35,10 @@ public sealed class Route(Place? start = null)
 
     /// <summary>A service of the project in view.</summary>
     public void OpenService(Guid service, ServicePlace at = ServicePlace.Overview) =>
-        Go(Place with { ProjectPlace = ProjectPlace.Services, Service = service, ServicePlace = at });
+        Go((Place with { ProjectPlace = ProjectPlace.Services, Service = service }).In(at));
+
+    /// <summary>A deployment of the service in view.</summary>
+    public void OpenDeployment(Guid deployment) => Go(Place with { ServicePlace = ServicePlace.Deployments, Deployment = deployment });
 
     /// <summary>One step back from what is in view, whatever way it was reached.</summary>
     public void Farther() { if (Place.Farther is { } farther) Go(farther); }
