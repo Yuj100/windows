@@ -70,6 +70,8 @@ internal sealed partial class CrossingView : Grid
         IsHitTestVisible = false;
         if (_card != null)
         {
+            // It may have been fading, without a card to go back into, when it was turned around.
+            Move(Of(this), "Opacity", 1, 0.06, _out);
             Move(Of(_face), "Opacity", 0, 0.12, _out);
             Move(_far, Grown, 1, seconds, curve, last: true);
         }
