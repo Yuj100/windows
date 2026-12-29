@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Servera.Core.Frame;
 
 namespace Servera;
 
@@ -7,11 +8,12 @@ namespace Servera;
 internal enum Appearance { Automatic, Light, Dark }
 
 /// <summary>What the app remembers on this PC from one start to the next.</summary>
-internal sealed record Kept(Appearance Appearance = Appearance.Automatic)
+/// <param name="Window">Where the last window was.</param>
+internal sealed record Kept(Appearance Appearance = Appearance.Automatic, WindowSpot? Window = null)
 {
     private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Servera", "app.json");
 
-    /// <summary>Every window follows it at once.</summary>
+    /// <summary>The appearance is another one: every window follows it at once.</summary>
     public static event Action? Changed;
 
     public static Kept Now
@@ -19,7 +21,8 @@ internal sealed record Kept(Appearance Appearance = Appearance.Automatic)
         get => field ??= Read();
         set
         {
-            if (value == Now) return;
+            var was = Now;
+            if (value == was) return;
             field = value;
             try
             {
@@ -28,7 +31,7 @@ internal sealed record Kept(Appearance Appearance = Appearance.Automatic)
             }
             // It holds until the app is closed.
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            Changed?.Invoke();
+            if (value.Appearance != was.Appearance) Changed?.Invoke();
         }
     }
 

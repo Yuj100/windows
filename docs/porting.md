@@ -186,7 +186,7 @@ A key alone does nothing while someone types or a dialog is open. In the termina
 | More keys | Ctrl+F searches this page too, beside `/`. Ctrl+W closes the window, F11 fills the screen |
 | Back | No arrow of its own in the bar: the mark and the path lead back, and Alt+Left and the mouse's button |
 | Menus | They stay where they fit on the screen, and lie over the window's edge when they must |
-| The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there |
+| The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there (`Servera/Frame/WindowKeeper.cs`) |
 | Contrast themes | The one place where our colours give way: text, grounds, edges and the focus take the system's `SystemColor…`, and what is chosen is not told by a shade alone. To be done before the first release |
 | Text size | The page grows with it; the bar, as high as it is, only up to 1.3 |
 

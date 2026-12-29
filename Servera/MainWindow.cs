@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Window
         {
             // Where Windows snaps it to a part of the screen, it still fits. The size is in the screen's points.
             _frame.OnScale(scale => (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)Math.Ceiling(500 * scale), (int)Math.Ceiling(330 * scale)));
-            if (arguments.Measure != null) presenter.Maximize();
+            if (arguments.Measure != null) presenter.Maximize(); else _ = new WindowKeeper(this, presenter);
         }
         Content = _frame;
         SetTitleBar(_frame.TitleBar);
