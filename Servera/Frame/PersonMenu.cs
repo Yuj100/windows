@@ -86,7 +86,7 @@ internal sealed partial class PersonMenu : UserControl
             Dress(button);
             button.Click += (_, _) =>
             {
-                Kept.Now = Kept.Now with { Appearance = look };
+                Kept.Keep(kept => kept with { Appearance = look });
                 foreach (var one in row.Children.Cast<ToggleButton>()) { one.IsChecked = one == button; Dress(one); }
             };
             Grid.SetColumn(button, row.ColumnDefinitions.Count);

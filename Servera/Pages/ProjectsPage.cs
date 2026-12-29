@@ -46,7 +46,7 @@ internal sealed partial class ProjectsPage : UserControl, ICards
     /// <summary>The project whose card has the keys.</summary>
     public Guid? Taken => _tiles.FirstOrDefault(one => one.Taken)?.Id;
 
-    public void Take(Guid id) => _tiles.FirstOrDefault(one => one.Id == id)?.Take();
+    public void Take(Guid id, bool seen) => _tiles.FirstOrDefault(one => one.Id == id)?.Take(seen);
 
     private sealed partial class TileRows : Panel
     {

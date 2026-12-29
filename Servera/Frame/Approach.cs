@@ -25,7 +25,8 @@ internal interface ICards
     void Away(IReadOnlyList<Guid> cards);
 
     /// <summary>The keys go on from this card. Windows shows that to someone who uses them.</summary>
-    void Take(Guid id);
+    /// <param name="seen">It comes into view. A card that a page goes back into has to stay where it is.</param>
+    void Take(Guid id, bool seen);
 }
 
 /// <summary>
@@ -106,7 +107,7 @@ internal sealed partial class Approach : Grid
         _crossings.Leave(one => (place = Find(one))?.Box);
         Stage.IsHitTestVisible = true;
         Tell();
-        (Stage.Page as ICards)?.Take(open.From);
+        (Stage.Page as ICards)?.Take(open.From, seen: place == null);
         var view = _views[open];
         Bring(Push.None, place == null ? 0 : Leaving, _even);
         view.Leave(place, ActualSize.ToSize(), Leaving, _even);

@@ -126,7 +126,8 @@ internal sealed partial class Bar : Panel
             foreach (var (one, here, open) in part)
             {
                 var row = new ToggleMenuFlyoutItem { Text = one, IsChecked = here, FontFamily = Text.Inter, FontSize = DesignTokens.Type("body") };
-                row.Click += (_, _) => open();
+                // It turns itself off when it is chosen again.
+                row.Click += (_, _) => { row.IsChecked = here; open(); };
                 menu.Items.Add(row);
             }
         }

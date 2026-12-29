@@ -124,7 +124,7 @@ internal sealed partial class WideFrame : UserControl
         _home = home;
         if (taken is not { } card) return;
         _approach.UpdateLayout();
-        (_approach.Stage.Page as ICards)?.Take(card);
+        (_approach.Stage.Page as ICards)?.Take(card, seen: true);
     }
 
     private bool SamePage(Place a, Place b) => a.Project == b.Project && a.ProjectPlace == b.ProjectPlace && In(a) == In(b);
