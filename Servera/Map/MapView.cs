@@ -25,6 +25,7 @@ internal sealed partial class MapView : UserControl, ICards
     private readonly MapEye _eye = new();
     private readonly CanvasSwapChainPanel _panel = new();
     private readonly MapKeys _keys;
+    /// <summary>Where the buttons of all the cards were laid for.</summary>
     private MapCamera _laid;
     private readonly double? _scaling;
     private MapPainter? _painter;
@@ -175,7 +176,8 @@ internal sealed partial class MapView : UserControl, ICards
 
     private void Lay(bool moving)
     {
-        _laid = _eye.Camera;
+        // On the way only one of them goes along, and the others still have to.
+        if (!moving) _laid = _eye.Camera;
         _keys.Lay(OnScreen, moving);
     }
 
@@ -189,7 +191,7 @@ internal sealed partial class MapView : UserControl, ICards
     {
         if (!_eye.Ready || _scene.Of(id) is not { } card) return null;
         // What it grows out of stands still.
-        _eye.Hold();
+        _eye.Stand(Now);
         var (box, at) = (OnScreen(card), TransformToVisual(on).TransformPoint(default));
         return new(box with { X = box.X + at.X, Y = box.Y + at.Y }, 20 * _eye.Camera.Scale * Unit, "surface", () => Face(card));
     }

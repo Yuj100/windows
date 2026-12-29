@@ -13,16 +13,17 @@ namespace Servera.Pages;
 /// </summary>
 internal sealed partial class ServicePage : UserControl
 {
+    private readonly OpenService _open;
     private readonly CanvasService _item;
     private readonly StateHead _head;
     private readonly List<ServicePart> _parts = [];
     private readonly FunctionRequests? _requests;
     private readonly DispatcherTimer _time = new();
 
-    public ServicePage(Installation installation, Route route, Guid? environment, CanvasService item)
+    public ServicePage(Installation installation, Route route, OpenProject project, CanvasService item)
     {
         _item = item;
-        var open = new OpenService(installation, environment, item);
+        var open = _open = new OpenService(installation, project, item);
         _head = new(item.Condition.Word);
         var groups = new StackPanel { Spacing = 40, Children = { _head } };
         if (Needs(route, item) is { Children.Count: > 0 } needs) groups.Children.Add(needs);
@@ -52,7 +53,7 @@ internal sealed partial class ServicePage : UserControl
     private void Tick()
     {
         var now = DateTimeOffset.Now;
-        var aside = _item.Aside(now, _requests?.Running);
+        var aside = _item.Aside(now, _requests?.Running, _open.Project.Preview);
         _head.Say(aside?.Says, aside?.Exactly);
         foreach (var part in _parts) part.Tick(now);
         // What goes on is counted by the second, and what is over by the minute.

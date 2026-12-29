@@ -23,9 +23,20 @@ public sealed record CanvasService(
     [JsonIgnore]
     public IReadOnlyList<ServicePlace> Places => Place.Of(Service.Kind, Config?.Source?.Type == "code", Service.StandbyOf != null);
 
-    /// <summary>The schedule it runs on, by what is deployed: one that is only saved starts nothing yet.</summary>
+    /// <summary>What is deployed: before that, what is saved.</summary>
+    private ServiceConfig? Deployed => Deployment is { Status: not "removed", Config: { } runs } ? runs : Config;
+
+    /// <summary>The schedule it runs on: one that is only saved starts nothing yet.</summary>
     [JsonIgnore]
-    public string? Schedule => (Deployment is { Status: not "removed", Config: { } runs } ? runs : Config)?.Deploy?.CronSchedule is { Length: > 0 } schedule ? schedule : null;
+    public string? Schedule => Deployed?.Deploy?.CronSchedule is { Length: > 0 } schedule ? schedule : null;
+
+    /// <summary>A scheduled job that only sends a request. A folder that was deployed over it is none.</summary>
+    [JsonIgnore]
+    public bool SendsRequest => Deployed?.Source?.Type == "http" && Deployment?.Source?.Upload is null or "";
+
+    /// <summary>A preview is a copy with the same addresses in it: what it would call by itself is somebody's real one.</summary>
+    /// <param name="preview">It is in the environment of a pull request.</param>
+    public bool OnlyByHand(bool preview) => preview && SendsRequest;
 
     /// <summary>A function whose instances come and go with its requests.</summary>
     [JsonIgnore]
@@ -43,11 +54,12 @@ public sealed record CanvasService(
     /// Beside its state: how long it has been so, or what there is to know instead.
     /// </summary>
     /// <param name="running">How many instances of a function run now, once that is known.</param>
+    /// <param name="preview">It is in the environment of a pull request.</param>
     /// <returns>And the exact time, where it leaves that out.</returns>
-    public (string Says, string? Exactly)? Aside(DateTimeOffset now, int? running = null)
+    public (string Says, string? Exactly)? Aside(DateTimeOffset now, int? running = null, bool preview = false)
     {
         if (Condition.Word.Busy) return Going?.BuildStartedAt is { } began ? (Format.Stopwatch(now - began), null) : null;
-        if (Schedule is { } schedule && Condition.Serves) return (Model.Schedule.Words(schedule), null);
+        if (Schedule is { } schedule && Condition.Serves) return (OnlyByHand(preview) ? "Only with Run Now in a preview" : Model.Schedule.Words(schedule), null);
         // A function comes and goes with its requests: how long its deployment is live is not how long it runs.
         if (Serverless && Condition.Serves) return running > 1 ? (Format.Plural(running.Value, "instance"), null) : null;
         var since = Condition.Is switch
@@ -120,7 +132,10 @@ public sealed record ServiceLimits(double? Cpus, double? MemoryMB);
 
 public sealed record ServiceNetworking(int? Port);
 
-public sealed record Deployment(Guid Id, string Status, ServiceConfig? Config, DateTimeOffset? BuildStartedAt, DateTimeOffset? StartedAt, DateTimeOffset? LiveAt, DateTimeOffset? FinishedAt, DateTimeOffset? UpdatedAt);
+public sealed record Deployment(Guid Id, string Status, ServiceConfig? Config, DateTimeOffset? BuildStartedAt, DateTimeOffset? StartedAt, DateTimeOffset? LiveAt, DateTimeOffset? FinishedAt, DateTimeOffset? UpdatedAt, DeploymentSource? Source = null);
+
+/// <param name="Upload">The folder it was made of, when that came from a computer.</param>
+public sealed record DeploymentSource(string? Upload);
 
 public sealed record Replica(string? Name, string? State, string? Detail, bool? OomKilled, double? MemoryBytes)
 {

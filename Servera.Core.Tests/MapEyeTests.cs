@@ -149,6 +149,28 @@ public class MapEyeTests
         Assert.Equal(MapCamera.Fitting(eye.Bounds, 1900, 1000, Room), eye.Camera);
     }
 
+    /// <summary>A page goes back into its card in a window that has another size now: the card has to be where it will stay.</summary>
+    [Fact]
+    public void WhoAsksWhereACardIsGetsTheMapAsItWillStand()
+    {
+        var eye = Eye();
+        eye.Pan(300, 120, 1);
+        eye.See(700, 500, Room, 2);
+        eye.Stand(2);
+        var stands = eye.Camera;
+        Assert.Equal(MapCamera.Fitting(eye.Bounds, 700, 500, Room), stands);
+        Assert.False(eye.Tick(2.2));
+        Assert.Equal(stands, eye.Camera);
+
+        // With nothing due it only stops.
+        eye.ZoomTo(1.5, new(350, 250), 0.3, 3);
+        eye.Tick(3.1);
+        var there = eye.Camera;
+        eye.Stand(3.1);
+        Assert.False(eye.Tick(3.3));
+        Assert.Equal(there, eye.Camera);
+    }
+
     [Fact]
     public void WithLessMotionItIsThereAtOnce()
     {

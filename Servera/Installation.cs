@@ -9,6 +9,9 @@ namespace Servera;
 /// <summary>A project in one of its environments, as its pages have it.</summary>
 internal sealed record OpenProject(ProjectSummary Project, Guid? Environment, Canvas Canvas, MapScene Scene)
 {
+    /// <summary>It is the environment of a pull request.</summary>
+    public bool Preview => Project.Environments?.FirstOrDefault(one => one.Id == Environment)?.Preview == true;
+
     public CanvasService? Service(Guid id) => Canvas.Services.FirstOrDefault(one => one.Service.Id == id);
 }
 
@@ -35,13 +38,13 @@ internal sealed class Installation
     /// <summary>The environment in view, also where the place does not name it.</summary>
     public Guid? In(Place place) => place.Environment ?? Project(place.Project)?.Environments?.FirstOrDefault()?.Id;
 
-    /// <summary>The project that was opened last, with all that its pages need.</summary>
-    private OpenProject? _open;
+    /// <summary>The project in view, with all that its pages need. One that was asked for is that only when it is shown.</summary>
+    public OpenProject? InView { get; set; }
 
     /// <summary>The services beside each other in a project, or in what the list of projects knows of it.</summary>
     public IReadOnlyList<ServiceBrief> Services(Place place)
     {
-        if (_open is { } open && open.Project.Id == place.Project && open.Environment == In(place)) return open.Canvas.Services.Select(ServiceBrief.Of).ToArray();
+        if (InView is { } open && open.Project.Id == place.Project && open.Environment == In(place)) return open.Canvas.Services.Select(ServiceBrief.Of).ToArray();
         var project = Project(place.Project);
         // The list knows the environment a project opens with.
         return project != null && In(place) == project.Environments?.FirstOrDefault()?.Id ? (project.Preview ?? []).Select(ServiceBrief.Of).ToArray() : [];
@@ -53,8 +56,7 @@ internal sealed class Installation
     public async Task<OpenProject> Open(ProjectSummary project, Guid? environment, int? services = null)
     {
         var canvas = await _http.GetFromJsonAsync($"projects/{project.Id}/canvas?environment={environment}", Answers.Default.Canvas);
-        var scene = await Scene(project, environment, canvas!, services);
-        return _open = new(project, environment, canvas!, scene);
+        return new(project, environment, canvas!, await Scene(project, environment, canvas!, services));
     }
 
     /// <summary>What a service answers about itself, or null when it does not.</summary>

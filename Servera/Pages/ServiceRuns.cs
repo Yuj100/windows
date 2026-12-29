@@ -13,6 +13,7 @@ internal sealed partial class ServiceRuns(OpenService open) : ServicePart
     private readonly HashSet<Guid> _folded = [];
     private readonly List<(Row Row, Func<DateTimeOffset, string> Says)> _times = [];
     private CronRuns? _answer;
+    private bool _asked;
     private IReadOnlyList<CronRun>? _older;
 
     public override bool Going => _answer?.Runs?.Any(one => one.Status == "running") == true;
@@ -20,6 +21,7 @@ internal sealed partial class ServiceRuns(OpenService open) : ServicePart
     public override async Task Load()
     {
         _answer = await open.Ask($"cron-runs?limit={First + 1}", Answers.Default.CronRuns) ?? _answer;
+        _asked = true;
         if (_older != null) await More(); else Lay();
     }
 
@@ -45,14 +47,16 @@ internal sealed partial class ServiceRuns(OpenService open) : ServicePart
     {
         if (_answer == null)
         {
+            // On its way: that it could not be read is known later.
+            if (!_asked) return;
             pane.Add(new Row("Its runs could not be read"));
             pane.Add(Row.More("Try Again", () => _ = Load()));
             return;
         }
         var newest = _answer.Runs ?? [];
         var runs = _older == null ? newest.Take(First).ToArray() : newest.Concat(_older).DistinctBy(one => one.Id).ToArray();
-        // The schedule goes on without the service, but nothing runs then.
-        if (open.Item.Condition.Serves && _answer.NextRunAt is { } next)
+        // The schedule goes on without the service, but nothing runs then, and no request is sent from a preview.
+        if (open.Item.Condition.Serves && !open.Item.OnlyByHand(open.Project.Preview) && _answer.NextRunAt is { } next)
         {
             Timed(new Row(runs.Length == 0 ? "First run" : "Next run", Row.NoDot(), value: "", aligned: true), now => next - now > TimeSpan.FromSeconds(30) ? Format.Ago(next, now) : "any moment");
         }
@@ -108,7 +112,7 @@ internal sealed partial class FunctionRequests(OpenService open) : ServicePart
     private const int First = 5;
     private readonly List<(Row Row, DateTimeOffset At, string Before)> _times = [];
     private FunctionActivity? _activity;
-    private bool _all;
+    private bool _asked, _all;
 
     /// <summary>How many of it run now, once that is known.</summary>
     public int? Running => _activity?.Running;
@@ -116,6 +120,7 @@ internal sealed partial class FunctionRequests(OpenService open) : ServicePart
     public override async Task Load()
     {
         _activity = await open.Ask("function-activity", Answers.Default.FunctionActivity) ?? _activity;
+        _asked = true;
         Lay();
     }
 
@@ -128,13 +133,14 @@ internal sealed partial class FunctionRequests(OpenService open) : ServicePart
         Fill(pane);
         Show(pane);
         Tick(DateTimeOffset.Now);
-        Visibility = _activity?.Serverless == false ? Visibility.Collapsed : Visibility.Visible;
+        Visibility = pane.Children.Count == 0 || _activity?.Serverless == false ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Fill(Pane pane)
     {
         if (_activity == null)
         {
+            if (!_asked) return;
             pane.Add(new Row("Its requests could not be read"));
             pane.Add(Row.More("Try Again", () => _ = Load()));
             return;

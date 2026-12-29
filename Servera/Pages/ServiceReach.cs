@@ -129,6 +129,6 @@ internal sealed partial class ConnectionString(OpenService open, ServiceReach ot
         // Where there is no room beside it, all of it is shown.
         if (!Wide) text.TextWrapping = TextWrapping.Wrap;
         var where = way.Public ? null : Text.Say("Private", Wide ? "body" : "caption", "fg-muted", on: Ground.Pane);
-        Show(new Pane(ServiceReach.Line(text, where, Parts.Copy(way.Address, "Copy Connection String", Ground.Pane), Wide)));
+        Show(new Pane(ServiceReach.Line(text, where, Parts.Copy(way.Address, "Copy Connection String", Ground.Pane, secret: true), Wide)));
     }
 }

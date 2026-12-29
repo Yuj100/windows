@@ -17,7 +17,7 @@ internal sealed partial class ProjectPage : UserControl
     private readonly double? _scaling;
     private readonly Approach _approach = new();
     private ProjectPlace? _behind;
-    /// <summary>What the page in front shows, or will as soon as it is there.</summary>
+    /// <summary>What the page in front shows.</summary>
     private (Guid Service, ServicePlace Place)? _front;
     private int _step;
 
@@ -29,6 +29,8 @@ internal sealed partial class ProjectPage : UserControl
     }
 
     public MapView? Map => (_approach.Stage.Page as MapPage)?.Map;
+
+    public OpenProject Open => _project;
 
     public bool Shows(Guid project, Guid? environment) => (_project.Project.Id, _project.Environment) == (project, environment);
 
@@ -57,15 +59,16 @@ internal sealed partial class ProjectPage : UserControl
         var view = _approach.Come(id, atOnce);
         var item = _project.Service(id);
         var at = item == null ? ServicePlace.Overview : ServiceBrief.Of(item).In(place.ServicePlace);
+        var step = ++_step;
         // Also when it was on its way back and is turned around.
         if (view.Pages.Page != null && _front == (id, at)) return;
-        _front = (id, at);
-        var step = ++_step;
         // The ground begins to open at once, whatever there is to do for the page.
         if (view.Pages.Page == null && !atOnce) await Motion.Seen();
         var page = await Page(item, at);
         // Someone went on before it was there.
-        if (step == _step) view.Turn(page);
+        if (step != _step) return;
+        _front = (id, at);
+        view.Turn(page);
     }
 
     private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at)
@@ -73,7 +76,7 @@ internal sealed partial class ProjectPage : UserControl
         if (item == null) return new EmptyPage("This service is not here", "It was deleted, or it runs in another environment.", ("Back to the Project", _route.Farther));
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());
-        var page = new ServicePage(_installation, _route, _project.Environment, item);
+        var page = new ServicePage(_installation, _route, _project, item);
         // Most of the time it is all there before the ground has opened, and nothing comes in later.
         await Task.WhenAny(page.Load(), Task.Delay(200));
         return page;

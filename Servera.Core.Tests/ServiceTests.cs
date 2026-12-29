@@ -44,6 +44,25 @@ public class ServiceTests
         Assert.Equal([null, null, "3 instances"], new int?[] { null, 1, 3 }.Select(n => item.Aside(Now, n)?.Says));
     }
 
+    /// <summary>A request in a preview waits for a person. What runs counts, not what is saved.</summary>
+    [Theory]
+    [InlineData("http", null, true)]
+    [InlineData("http", "http", true)]
+    [InlineData("repo", "http", true)]
+    [InlineData("http", "repo", false)]
+    [InlineData("http", "http", false, "u1")] // A folder was deployed over it.
+    [InlineData("repo", null, false)]
+    public void AScheduledRequestIsNotSentFromAPreview(string saved, string? runs, bool request, string upload = "")
+    {
+        var deployment = runs == null ? "" : $$""" ,"deployment":{"id":"01a2835f-a319-7ae6-949e-0fb9034254d4","status":"active","source":{"upload":"{{upload}}"},"config":{{Config(runs)}} } """;
+        var item = Item($$""" "state":{"is":"scheduled"},"config":{{Config(saved)}}{{deployment}} """);
+        Assert.Equal((request, false), (item.OnlyByHand(preview: true), item.OnlyByHand(preview: false)));
+        Assert.Equal(request ? "Only with Run Now in a preview" : "daily at 03:00 UTC", item.Aside(Now, preview: true)?.Says);
+        Assert.Equal("daily at 03:00 UTC", item.Aside(Now)?.Says);
+
+        static string Config(string type) => $$""" {"source":{"type":"{{type}}"},"deploy":{"cronSchedule":"0 3 * * *"} } """;
+    }
+
     [Theory]
     [InlineData("*/15 * * * *", "every 15 minutes")]
     [InlineData("* * * * *", "every minute")]
