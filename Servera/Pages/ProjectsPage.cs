@@ -30,6 +30,11 @@ internal sealed partial class ProjectsPage : UserControl, ICards
 
     public void Away(IReadOnlyList<Guid> cards) { foreach (var tile in _tiles) tile.Away = cards.Contains(tile.Id); }
 
+    /// <summary>The project whose card has the keys.</summary>
+    public Guid? Taken => _tiles.FirstOrDefault(one => one.Taken)?.Id;
+
+    public void Take(Guid id) => _tiles.FirstOrDefault(one => one.Id == id)?.Take();
+
     private sealed partial class TileRows : Panel
     {
         protected override Size MeasureOverride(Size available)

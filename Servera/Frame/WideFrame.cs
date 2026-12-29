@@ -95,11 +95,14 @@ internal sealed partial class WideFrame : UserControl
         var now = _approach.Stage.Page;
         if (now != null && _home == home && !anew) return;
         // Asked for again, the projects stay where they stood.
-        var held = _home == home && now is ProjectsPage seen ? seen.Order : [];
+        var (held, taken) = _home == home && now is ProjectsPage seen ? (seen.Order, seen.Taken) : ([], null);
         // Under a project nobody sees it change.
         var fades = now != null && _home != home && _approach.Open == null;
         _approach.Turn(home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : new ComingPage(home.ToString()), fades);
         _home = home;
+        if (taken is not { } card) return;
+        _approach.UpdateLayout();
+        (_approach.Stage.Page as ICards)?.Take(card);
     }
 
     private bool SamePage(Place a, Place b) => a.Project == b.Project && a.ProjectPlace == b.ProjectPlace && In(a) == In(b);
