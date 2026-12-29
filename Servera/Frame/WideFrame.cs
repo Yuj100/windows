@@ -58,14 +58,18 @@ internal sealed partial class WideFrame : UserControl
     public Bar Bar { get; }
     public TitleBar TitleBar { get; }
 
-    /// <summary>The map in view.</summary>
-    public MapView? Map => _approach.Open?.Pages.Page?.Tag as MapView;
+    /// <summary>The project in view.</summary>
+    private ProjectPage? Project => _approach.Open?.Pages.Page as ProjectPage;
+
+    /// <summary>Its map.</summary>
+    public MapView? Map => Project?.Map;
 
     public void Dress()
     {
         var bg = Inks.Colour("bg");
         (_fade.GradientStops[0].Color, _fade.GradientStops[1].Color, _fade.GradientStops[2].Color) = (bg, bg, Windows.UI.Color.FromArgb(0, bg.R, bg.G, bg.B));
-        foreach (var page in _approach.Pages) { if (page.Tag is MapView map) map.Dark = Inks.Dark; }
+        Bar.Places.Dress();
+        foreach (var page in _approach.Pages.OfType<ProjectPage>()) page.Dress();
     }
 
     /// <summary>The places go under the bar, or back into it.</summary>
@@ -104,10 +108,15 @@ internal sealed partial class WideFrame : UserControl
         }
         var view = _approach.Come(project.Id, atOnce: was == null);
         // Also when it was on its way back and is turned around.
-        if (view.Place is { } there && SamePage(there, place)) return;
-        var page = await Page(project, place);
+        if (view.Pages.Page is ProjectPage there && there.Shows(project.Id, _installation.In(place))) { there.Show(place, atOnce: false); return; }
+        var open = await _installation.Open(project, _installation.In(place), _arguments.Services);
         // Someone went on before it was there.
-        if (step == _step) view.Turn(page, place);
+        if (step != _step) return;
+        var page = new ProjectPage(_installation, _route, open, _arguments.Scaling);
+        page.Show(place, atOnce: true);
+        view.Turn(page);
+        // Now it knows all of its services.
+        Bar.Refresh();
     }
 
     /// <summary>What there is behind a project. It is made when it is looked at first, and stays as it was left.</summary>
@@ -120,28 +129,11 @@ internal sealed partial class WideFrame : UserControl
         var (held, taken) = _home == home && now is ProjectsPage seen ? (seen.Order, seen.Taken) : ([], null);
         // Under a project nobody sees it change.
         var fades = now != null && _home != home && _approach.Open == null;
-        _approach.Turn(home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : new ComingPage(home.ToString()), fades);
+        _approach.Turn(home == HomePlace.Projects ? new ProjectsPage(_installation, _route, held) : EmptyPage.Coming(home.ToString()), fades);
         _home = home;
         if (taken is not { } card) return;
         _approach.UpdateLayout();
         (_approach.Stage.Page as ICards)?.Take(card, seen: true);
-    }
-
-    private bool SamePage(Place a, Place b) => a.Project == b.Project && a.ProjectPlace == b.ProjectPlace && In(a) == In(b);
-
-    /// <summary>The environment in view, also where the place does not name it.</summary>
-    private Guid? In(Place place) => place.Environment ?? _installation.Project(place.Project)?.Environments?.FirstOrDefault()?.Id;
-
-    private async Task<FrameworkElement> Page(ProjectSummary project, Place place)
-    {
-        if (place.ProjectPlace != ProjectPlace.Services) return new ComingPage(place.ProjectPlace.ToString());
-        var scene = await _installation.Scene(project, In(place), _arguments.Services);
-        var map = new MapView(scene, Inks.Dark, _arguments.Scaling)
-        {
-            Room = width => width < BarRoom.Wide ? new(16, BarRoom.Depth(width) + 32, 16, 80) : new(24, BarRoom.Depth(width) + 32, 24, 92),
-        };
-        // A swap chain takes no part in its own opacity, but in that of what holds it.
-        return new Grid { Tag = map, Children = { map } };
     }
 
     // MARK: The ways about by hand
@@ -197,5 +189,6 @@ internal sealed partial class WideFrame : UserControl
         Bar.Refresh();
         // The demo's maps do not change, and one that is looked at stays as it is.
         Stage(_home, anew: true);
+        Project?.Refresh();
     }
 }

@@ -21,6 +21,53 @@ public class PlaceTests
         Assert.Equal(ProjectPlace.Settings, Place.Of($"{At}/settings/general#tokens")!.ProjectPlace);
     }
 
+    [Fact]
+    public void AServiceHasAnAddressToo()
+    {
+        var at = new Place(Project: Project, Service: Other);
+        Assert.Equal(at, Place.Of($"{At}?service={Other}"));
+        Assert.Equal(at with { Environment = Project, ServicePlace = ServicePlace.Logs }, Place.Of($"{At}?env={Project}&service={Other}&tab=logs"));
+        // By the names of earlier versions, and by what is open in it.
+        foreach (var (rest, place) in new[] { ("tab=metrics", ServicePlace.Overview), ("tab=database", ServicePlace.Data), ("tab=new", ServicePlace.Overview), ("deployment=1", ServicePlace.Deployments), ("section=scale", ServicePlace.Settings), ("tab=logs&section=scale", ServicePlace.Logs) })
+        {
+            Assert.Equal(place, Place.Of($"{At}?service={Other}&{rest}")!.ServicePlace);
+        }
+        // Without a service it is the project's.
+        Assert.Equal(new Place(Project: Project), Place.Of($"{At}?tab=logs&service=api"));
+        foreach (var place in Enum.GetValues<ServicePlace>()) Assert.Equal(place, Place.Named(place.ToString().ToLowerInvariant()));
+    }
+
+    [Fact]
+    public void AProjectAndItsServicesCanBeCalledByTheirNames()
+    {
+        var api = new ServicePreview(Other, "api", "app", null, null, null, null, null, null, null, null, null, null);
+        var known = new[] { new ProjectSummary(Project, "my shop", null, null, null, 1, 1, 0, 0, null, new[] { api }, null) };
+        Assert.Equal(new Place(Project: Project, ProjectPlace: ProjectPlace.Logs), Place.Of("/projects/my%20shop/logs", known));
+        Assert.Equal(new Place(Project: Project, Service: Other, ServicePlace: ServicePlace.Logs), Place.Of("/projects/my shop?service=api&tab=logs", known));
+        Assert.Equal(new Place(Project: Project), Place.Of("/projects/my shop?service=web", known));
+        Assert.Null(Place.Of("/projects/other", known));
+    }
+
+    /// <summary>From a page of a service to its project, whatever word of it is open, and from there to all of them.</summary>
+    [Fact]
+    public void FartherLeadsOutOfAService()
+    {
+        var route = new Route();
+        route.Start(new(Project: Project, Environment: Other, ProjectPlace: ProjectPlace.Logs));
+        Assert.False(route.CanGoBack);
+        route.OpenService(Other, ServicePlace.Deployments);
+        Assert.Equal((ProjectPlace.Services, Other, Other), (route.Place.ProjectPlace, route.Place.Service!.Value, route.Place.Environment!.Value));
+        route.Farther();
+        Assert.Equal((Project, Other, null), (route.Place.Project!.Value, route.Place.Environment!.Value, route.Place.Service));
+        route.Farther();
+        Assert.Equal((null, null), (route.Place.Project, route.Place.Farther));
+        // The mark leads to every project at once.
+        route.Back();
+        route.Back();
+        route.Home();
+        Assert.Equal((null, null), (route.Place.Project, route.Place.Service));
+    }
+
     [Theory]
     [InlineData("/nothing")]
     [InlineData("/projects/shop")]

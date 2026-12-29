@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Servera.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.UI.ViewManagement;
 
 namespace Servera.Look;
@@ -25,6 +26,43 @@ internal static class Parts
         var button = new Button { Style = (Style)Application.Current.Resources["Quiet"], Content = content, Background = Inks.Of("surface-2") }.Named(name);
         if (hint != null) ToolTipService.SetToolTip(button, hint);
         return button;
+    }
+
+    /// <summary>A button with a word in it, on a ground of its own.</summary>
+    public static Button Pill(string word)
+    {
+        var text = Text.Say(word, "body", weight: Microsoft.UI.Text.FontWeights.Medium);
+        text.Margin = new(16, 0, 16, 0);
+        var ground = new Border { Background = Inks.Of("surface-2"), CornerRadius = new(18), Height = 36, Child = text };
+        var button = Quiet(ground, word);
+        (button.Background, button.Padding) = (Inks.Of("surface-3"), new(0));
+        button.PointerEntered += (_, _) => ground.Background = Inks.Of("surface-3");
+        button.PointerExited += (_, _) => ground.Background = Inks.Of("surface-2");
+        return button;
+    }
+
+    /// <summary>Takes a value away: into the clipboard, and says for a moment that it is there.</summary>
+    public static Button Copy(string value, string name, Ground on)
+    {
+        var (copy, done) = (Icons.Drawn(Icons.Copy, 16, Inks.Of("fg-muted", on)), Icons.Drawn(Icons.Check, 16, Inks.Of("fg-muted", on)));
+        done.Opacity = 0;
+        var button = Quiet(new Grid { Width = 32, Height = 32, Children = { copy, done } }, name, name);
+        (button.Background, button.MinHeight, button.VerticalAlignment) = (Inks.Of("surface-2", on), 32, VerticalAlignment.Center);
+        var times = 0;
+        button.Click += async (_, _) =>
+        {
+            var taken = new DataPackage();
+            taken.SetText(value);
+            // Another program may be holding it.
+            try { Clipboard.SetContent(taken); } catch (System.Runtime.InteropServices.COMException) { return; }
+            var time = ++times;
+            Says(true);
+            await Task.Delay(1600);
+            if (time == times) Says(false);
+        };
+        return button;
+
+        void Says(bool copied) { (copy.Opacity, done.Opacity) = copied ? (0, 1) : (1, 0); button.Named(copied ? "Copied" : name); }
     }
 
     /// <summary>What a screen reader calls it.</summary>
@@ -109,6 +147,21 @@ internal static class Motion
         story.Completed += (_, _) => done.TrySetResult();
         story.Begin();
         return done.Task;
+    }
+
+    /// <summary>What was just put in its place is on the screen.</summary>
+    public static Task Seen()
+    {
+        var (seen, frames) = (new TaskCompletionSource(), 0);
+        CompositionTarget.Rendering += Next;
+        return seen.Task;
+
+        void Next(object? sender, object e)
+        {
+            if (++frames < 3) return;
+            CompositionTarget.Rendering -= Next;
+            seen.SetResult();
+        }
     }
 
     public static Storyboard Story(DependencyObject what, string property, Timeline way)

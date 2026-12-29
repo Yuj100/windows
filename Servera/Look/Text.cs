@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,7 +10,7 @@ using Windows.UI.ViewManagement;
 namespace Servera.Look;
 
 /// <summary>Text in the steps of the type scale.</summary>
-internal static class Text
+internal static partial class Text
 {
     /// <summary>Inter comes with the app: Windows does not have it.</summary>
     public static FontFamily Inter { get; } = new("ms-appx:///Assets/fonts/Inter.ttf#Inter");
@@ -29,6 +30,25 @@ internal static class Text
         TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = VerticalAlignment.Center,
     };
+
+    /// <summary>
+    /// A long address goes on in the next line between its parts: before a dot, a colon, a slash or an at sign, and after a
+    /// hyphen.
+    /// </summary>
+    public static string Breaking(this string address) => Parted().Replace(address, "\u200B");
+
+    [GeneratedRegex(@"(?<=[^\s/:])(?=[.:/@][\w*])|(?<=\w[-_+])(?=\w)")]
+    private static partial Regex Parted();
+
+    /// <summary>What a program printed, letter under letter. Windows has both.</summary>
+    public static FontFamily Code { get; } = new("Cascadia Mono, Consolas");
+
+    /// <summary>A number that changes: its digits have one width.</summary>
+    public static TextBlock Digits(this TextBlock text)
+    {
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        return text;
+    }
 
     /// <summary>
     /// A word of the bar. The bar keeps its height, so its words grow with the size set in Windows only as far as they stay

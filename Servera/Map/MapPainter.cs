@@ -6,6 +6,7 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Svg;
 using Microsoft.Graphics.Canvas.Text;
+using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Servera.Core;
@@ -15,6 +16,9 @@ using Windows.Foundation;
 using Windows.UI;
 
 namespace Servera.Map;
+
+/// <summary>All of a card, only what it says, or only what lies under it.</summary>
+internal enum CardPart { All, Face, Under }
 
 /// <summary>
 /// Draws the map: dots, lines and cards, in one pass for each frame. What takes long to make (shadows, logos, dashes, laid
@@ -85,6 +89,25 @@ internal sealed partial class MapPainter : IDisposable
 
     private float Pixels => _dpi / 96;
 
+    /// <summary>The cards that are out: until their page lands in them again, the page is the card.</summary>
+    public IReadOnlyList<Guid> Away { get; set; } = Array.Empty<Guid>();
+
+    /// <summary>What a card says, by itself, as it stands on the map.</summary>
+    public CanvasImageSource Alone(MapScene.Card card, double scale)
+    {
+        var (camera, moving) = (_camera, _moving);
+        (_camera, _moving) = (new(-card.Box.X * scale, -card.Box.Y * scale, scale), false);
+        var picture = new CanvasImageSource(_device, (float)(MapLayout.CardWidth * scale), (float)(MapLayout.CardHeight * scale), _dpi);
+        using (var to = picture.CreateDrawingSession(Ink("surface")))
+        {
+            to.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
+            to.Transform = Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation((float)_camera.X, (float)_camera.Y);
+            DrawCard(to, card, new CardSizes(scale), near: false, CardPart.Face);
+        }
+        (_camera, _moving) = (camera, moving);
+        return picture;
+    }
+
     /// <param name="near">The card the pointer is on: it is lifted, and its lines are lit and run.</param>
     /// <param name="moving">On its way, text goes along smoothly instead of from pixel to pixel.</param>
     /// <returns>Whether something was left for the next frame.</returns>
@@ -104,7 +127,7 @@ internal sealed partial class MapPainter : IDisposable
         foreach (var card in _scene.Cards)
         {
             var seen = card.Box with { X = card.Box.X - Reach, Y = card.Box.Y - Reach, Width = card.Box.Width + 2 * Reach, Height = card.Box.Height + 2 * Reach };
-            if (camera.Screen(seen).Meets(window)) DrawCard(to, card, new CardSizes(eye.Drawn), card.Face.Id == near);
+            if (camera.Screen(seen).Meets(window)) DrawCard(to, card, new CardSizes(eye.Drawn), card.Face.Id == near, Away.Contains(card.Face.Id) ? CardPart.Under : CardPart.All);
         }
         to.Transform = Matrix3x2.Identity;
         return _behind;
@@ -225,7 +248,7 @@ internal sealed partial class MapPainter : IDisposable
 
     // MARK: The cards
 
-    private void DrawCard(CanvasDrawingSession to, MapScene.Card card, CardSizes wanted, bool near)
+    private void DrawCard(CanvasDrawingSession to, MapScene.Card card, CardSizes wanted, bool near, CardPart part)
     {
         var face = card.Face;
         float x = (float)card.Box.X, y = (float)card.Box.Y;
@@ -233,7 +256,7 @@ internal sealed partial class MapPainter : IDisposable
         var text = Text(face, wanted);
         // Those its words are laid out for, so that all of it fits together.
         var sizes = text.Sizes;
-        if (text.Disk != null || face.Disk != null)
+        if (part != CardPart.Face && (text.Disk != null || face.Disk != null))
         {
             // Its upper part lies under the card.
             to.FillRoundedRectangle(x, y + 40, width, (float)MapLayout.WithVolume - 40, corner, corner, Ink("surface-2"));
@@ -243,13 +266,9 @@ internal sealed partial class MapPainter : IDisposable
                 to.DrawTextLayout(text.Disk, x + 42, y + 96.5f - (float)text.Disk.LayoutBounds.Height / 2, Ink("fg-muted"));
             }
         }
-        var shadow = near ? _shadowNear : _shadow;
-        to.DrawImage(shadow, new Rect(x - Reach, y - Reach, width + 2 * Reach, height + 2 * Reach));
-        var rim = (float)sizes.Rim;
-        var loud = sizes.Distance <= MapDistance.Far && face.Trouble;
-        to.FillRoundedRectangle(x - rim, y - rim, width + 2 * rim, height + 2 * rim, corner + rim, corner + rim,
-            Ink(loud ? face.Line!.Tone == LineTone.Danger ? "failed" : "work" : near ? "border-strong" : "border"));
-        to.FillRoundedRectangle(x, y, width, height, corner, corner, Ink("surface"));
+        // Its page is out: only what belongs under the card stays.
+        if (part == CardPart.Under) return;
+        if (part == CardPart.All) Ground();
         if (face.Pulse != null && sizes.Distance >= MapDistance.Middle && Pulse(face) is { } pulse)
         {
             var ink = Ink("fg");
@@ -278,6 +297,17 @@ internal sealed partial class MapPainter : IDisposable
                 Tone.Danger => "failed",
                 _ => "fg-subtle",
             }));
+        }
+
+        void Ground()
+        {
+            var shadow = near ? _shadowNear : _shadow;
+            to.DrawImage(shadow, new Rect(x - Reach, y - Reach, width + 2 * Reach, height + 2 * Reach));
+            var rim = (float)sizes.Rim;
+            var loud = sizes.Distance <= MapDistance.Far && face.Trouble;
+            to.FillRoundedRectangle(x - rim, y - rim, width + 2 * rim, height + 2 * rim, corner + rim, corner + rim,
+                Ink(loud ? face.Line!.Tone == LineTone.Danger ? "failed" : "work" : near ? "border-strong" : "border"));
+            to.FillRoundedRectangle(x, y, width, height, corner, corner, Ink("surface"));
         }
     }
 

@@ -12,6 +12,9 @@ public sealed class Route(Place? start = null)
     /// <summary>The window is somewhere else now. It is told where it was.</summary>
     public event Action<Place>? Changed;
 
+    /// <summary>A window opens here: there is no way to it.</summary>
+    public void Start(Place at) => Place = at;
+
     public bool CanGoBack => _before.Count > 0;
     public bool CanGoForward => _after.Count > 0;
 
@@ -29,6 +32,10 @@ public sealed class Route(Place? start = null)
 
     /// <summary>Going back from a project leads to the projects, wherever it was opened from.</summary>
     public void Open(Guid project, ProjectPlace at = ProjectPlace.Services) => Go(new(Project: project, ProjectPlace: at));
+
+    /// <summary>A service of the project in view.</summary>
+    public void OpenService(Guid service, ServicePlace at = ServicePlace.Overview) =>
+        Go(Place with { ProjectPlace = ProjectPlace.Services, Service = service, ServicePlace = at });
 
     /// <summary>One step back from what is in view, whatever way it was reached.</summary>
     public void Farther() { if (Place.Farther is { } farther) Go(farther); }

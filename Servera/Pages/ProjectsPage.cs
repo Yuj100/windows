@@ -18,23 +18,10 @@ internal sealed partial class ProjectsPage : UserControl, ICards
     {
         var projects = installation.Projects.Held(held);
         Order = projects.Select(one => one.Id).ToArray();
-        var tiles = new TileRows { MaxWidth = 1056 }.Named("Projects");
+        var tiles = new TileRows().Named("Projects");
         _tiles = projects.Select(project => new ProjectTile(project, route)).ToArray();
         foreach (var tile in _tiles) tiles.Children.Add(tile);
-        Content = new ScrollViewer { Content = tiles, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        // A card that comes into view for the keys comes out from under the bar.
-        tiles.BringIntoViewRequested += (_, e) =>
-        {
-            const double air = 8;
-            var (card, depth) = (e.TargetRect, BarRoom.Depth(ActualWidth) + air);
-            e.TargetRect = new(card.X, card.Y - depth, card.Width, card.Height + depth + air);
-        };
-        SizeChanged += (_, e) =>
-        {
-            var (width, wide) = (e.NewSize.Width, e.NewSize.Width >= BarRoom.Wide);
-            var side = wide ? 32 : 20;
-            tiles.Margin = new(side, BarRoom.Depth(width) + (wide ? 40 : 16), side, 48);
-        };
+        Content = new PageColumn(tiles, PageColumn.Wide);
     }
 
     public IReadOnlyList<Guid> Order { get; }

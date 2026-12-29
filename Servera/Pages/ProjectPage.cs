@@ -1,0 +1,87 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Servera.Core.Frame;
+using Servera.Core.Model;
+using Servera.Frame;
+using Servera.Look;
+using Servera.Map;
+
+namespace Servera.Pages;
+
+/// <summary>A project: what its words lead to. A service comes closer out of its card on the map.</summary>
+internal sealed partial class ProjectPage : UserControl
+{
+    private readonly Installation _installation;
+    private readonly Route _route;
+    private readonly OpenProject _project;
+    private readonly double? _scaling;
+    private readonly Approach _approach = new();
+    private ProjectPlace? _behind;
+    /// <summary>What the page in front shows, or will as soon as it is there.</summary>
+    private (Guid Service, ServicePlace Place)? _front;
+    private int _step;
+
+    /// <param name="scaling">The map drawn as at this scaling, whatever the screen's is.</param>
+    public ProjectPage(Installation installation, Route route, OpenProject project, double? scaling)
+    {
+        (_installation, _route, _project, _scaling) = (installation, route, project, scaling);
+        Content = _approach;
+    }
+
+    public MapView? Map => (_approach.Stage.Page as MapPage)?.Map;
+
+    public bool Shows(Guid project, Guid? environment) => (_project.Project.Id, _project.Environment) == (project, environment);
+
+    public void Dress() { if (Map is { } map) map.Dark = Inks.Dark; }
+
+    /// <summary>What is in view is asked for once more.</summary>
+    public void Refresh() { foreach (var page in _approach.Pages.OfType<ServicePage>()) _ = page.Load(); }
+
+    /// <param name="atOnce">It opens there, without the way to it.</param>
+    public async void Show(Place place, bool atOnce)
+    {
+        if (_behind != place.ProjectPlace)
+        {
+            // Under a service nobody sees it change.
+            _approach.Turn(place.ProjectPlace == ProjectPlace.Services ? new MapPage(NewMap()) : EmptyPage.Coming(place.ProjectPlace.ToString()), fades: _behind != null && _approach.Open == null);
+            _behind = place.ProjectPlace;
+            // A card has to be there for its page to grow out of it.
+            if (place.Service != null && !atOnce) _approach.UpdateLayout();
+        }
+        if (place.Service is not { } id)
+        {
+            _step++;
+            _approach.Leave();
+            return;
+        }
+        var view = _approach.Come(id, atOnce);
+        var item = _project.Service(id);
+        var at = item == null ? ServicePlace.Overview : ServiceBrief.Of(item).In(place.ServicePlace);
+        // Also when it was on its way back and is turned around.
+        if (view.Pages.Page != null && _front == (id, at)) return;
+        _front = (id, at);
+        var step = ++_step;
+        // The ground begins to open at once, whatever there is to do for the page.
+        if (view.Pages.Page == null && !atOnce) await Motion.Seen();
+        var page = await Page(item, at);
+        // Someone went on before it was there.
+        if (step == _step) view.Turn(page);
+    }
+
+    private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at)
+    {
+        if (item == null) return new EmptyPage("This service is not here", "It was deleted, or it runs in another environment.", ("Back to the Project", _route.Farther));
+        // A bucket's says other things.
+        if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());
+        var page = new ServicePage(_installation, _route, _project.Environment, item);
+        // Most of the time it is all there before the ground has opened, and nothing comes in later.
+        await Task.WhenAny(page.Load(), Task.Delay(200));
+        return page;
+    }
+
+    private MapView NewMap() => new(_project.Scene, Inks.Dark, _scaling)
+    {
+        Room = width => width < BarRoom.Wide ? new(16, BarRoom.Depth(width) + 32, 16, 80) : new(24, BarRoom.Depth(width) + 32, 24, 92),
+        Opens = id => _route.OpenService(id),
+    };
+}

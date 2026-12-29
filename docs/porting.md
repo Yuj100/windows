@@ -146,8 +146,12 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   layout, with its pill at the foot, is not for a PC.
 - **Coming closer.** A project's card grows into its map, a service's card into its page, and back. With animations
   turned off in Windows, pages only change over
-  ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)). The first of them is here
-  (`Servera/Frame/Approach.cs`): a page with cards that others grow out of is an `ICards`.
+  ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)). Both are here
+  (`Servera/Frame/Approach.cs`): a page with cards that others grow out of is an `ICards`. The map draws its cards, so over each
+  lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
+  arrows by where they stand, Enter opens.
+- **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
+  Overview is here; the other words lead to an `EmptyPage` until their pages are.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:
@@ -184,7 +188,7 @@ A key alone does nothing while someone types or a dialog is open. In the termina
 | Right click | What has a menu opens it with a right click, with Shift+F10 and with the menu key, at the pointer or at what is chosen. Nothing is only there: the same is in the page |
 | Dialogs | The button that does it stands on the left, Cancel at the right end ([Dialogs](https://learn.microsoft.com/windows/apps/design/controls/dialogs-and-flyouts/dialogs)): the Mac has them the other way round. Enter does it, Esc cancels. What deletes something does not answer to Enter |
 | More keys | Ctrl+F searches this page too, beside `/`. Ctrl+W closes the window, F11 fills the screen |
-| Back | No arrow of its own in the bar: the mark and the path lead back, and Alt+Left and the mouse's button |
+| Back | No arrow of its own in the bar while there is room for the names: the mark and the path lead back, and Alt+Left and the mouse's button |
 | Menus | They stay where they fit on the screen, and lie over the window's edge when they must |
 | The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there (`Servera/Frame/WindowKeeper.cs`) |
 | Contrast themes | The one place where our colours give way: text, grounds, edges and the focus take the system's `SystemColor…`, and what is chosen is not told by a shade alone. To be done before the first release |
@@ -273,7 +277,7 @@ What would change something is refused, so signing in, deploys and drops need
 virtual machine.
 
 A debug build should take arguments that open any place (`-demo`, `-at "/projects/storefront?service=api&tab=logs"`,
-`-dark`), as the other apps do. They make pictures for a pull request quick. Here already: `-at /projects/analytics/logs`,
+`-dark`), as the other apps do. They make pictures for a pull request quick. Here already: `-at` with any place of the demo,
 `-dark` and `-light`, and for the map `-services 50`, `-scaling 1.5` and `-measure <file>`, which moves and zooms it for
 half a minute and writes down how long the frames took. Measure a release build: `-c Release -p:Measure=true`.
 
@@ -292,7 +296,7 @@ half a minute and writes down how long the frames took. Measure a release build:
 ## In which order
 
 1. **The frame, on the demo:** a window with the bar, the projects, a project's map, the pages of a service, light and
-   dark. By one person, in parts: the map, the bar and the projects are here, the pages follow.
+   dark. By one person, in parts: the map, the bar, the projects and a service's overview are here, the other pages follow.
 2. **A real installation:** signing in, several installations, live changes, redeploy and rollback, logs, variables,
    settings with their changes.
 3. **What a PC adds:** the tray and its toasts, `servera:` links, several windows, dropping a folder.

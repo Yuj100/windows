@@ -6,24 +6,45 @@ public enum HomePlace { Projects, Servers, Settings }
 /// <summary>The words in the bar inside a project.</summary>
 public enum ProjectPlace { Services, Logs, Health, Settings }
 
+/// <summary>The words in the bar on a service's page. What it is says which of them it has.</summary>
+public enum ServicePlace { Overview, Code, Data, Deployments, Backups, Logs, Variables, Settings }
+
 /// <summary>
-/// Where a window is, the same in the dashboard and every app: every project, or one of them. So a window, a link and a row
-/// of what needs someone all say it the same way.
+/// Where a window is, the same in the dashboard and every app: every project, one of them, or one of its services. So a window,
+/// a link and a row of what needs someone all say it the same way.
 /// </summary>
 /// <param name="Environment">The environment in view; without one, the one a project opens with.</param>
-public sealed record Place(HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services)
+public sealed record Place(
+    HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services,
+    Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview)
 {
-    /// <summary>One step back, from a project to every project. Null where there is nowhere further back.</summary>
-    public Place? Farther => Project == null ? null : LeaveProject();
+    /// <summary>One step back: from a service to its project, from there to every project. Null where there is nowhere further back.</summary>
+    public Place? Farther => Service != null ? LeaveService() : Project != null ? LeaveProject() : null;
 
-    /// <summary>The place in the project stays as it was: the page on its way out does not change under the eye.</summary>
-    public Place LeaveProject() => this with { Project = null, Environment = null };
+    /// <summary>The service's place stays as it was: the page on its way out does not change under the eye.</summary>
+    public Place LeaveService() => this with { Service = null };
+
+    /// <summary>The place in the project too.</summary>
+    public Place LeaveProject() => LeaveService() with { Project = null, Environment = null };
+
+    /// <summary>The words of a service. The first one always answers "is it all right?".</summary>
+    /// <param name="code">Its code is written in Servera.</param>
+    /// <param name="standby">It follows another database, whose backups are its own.</param>
+    public static IReadOnlyList<ServicePlace> Of(string kind, bool code, bool standby) => kind switch
+    {
+        "bucket" => [ServicePlace.Overview, ServicePlace.Settings],
+        "database" when standby => [ServicePlace.Overview, ServicePlace.Data, ServicePlace.Logs, ServicePlace.Settings],
+        "database" => [ServicePlace.Overview, ServicePlace.Data, ServicePlace.Backups, ServicePlace.Logs, ServicePlace.Settings],
+        _ when code => [ServicePlace.Overview, ServicePlace.Code, ServicePlace.Deployments, ServicePlace.Logs, ServicePlace.Variables, ServicePlace.Settings],
+        _ => [ServicePlace.Overview, ServicePlace.Deployments, ServicePlace.Logs, ServicePlace.Variables, ServicePlace.Settings],
+    };
 
     /// <summary>
     /// The place an address of the dashboard names (<c>web/src/app/router.tsx</c>), today's or an earlier version's. A page
     /// that is not here yet leads to the closest one that is.
     /// </summary>
-    public static Place? Of(string address)
+    /// <param name="known">Projects that can be called by their names, and their services too: <c>/projects/shop?service=api</c>.</param>
+    public static Place? Of(string address, IReadOnlyList<ProjectSummary>? known = null)
     {
         if (!Uri.TryCreate(new Uri("https://servera.example/"), address, out var uri)) return null;
         var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -32,25 +53,45 @@ public sealed record Place(HomePlace Home = HomePlace.Projects, Guid? Project = 
             case null: return new();
             case "projects" when parts.Length == 1: return new();
             case "projects":
-                if (!Guid.TryParse(parts[1], out var project)) return null;
-                return new(Project: project, Environment: Id(uri, "env"), ProjectPlace: parts.ElementAtOrDefault(2) switch
+                var called = known?.FirstOrDefault(one => one.Name == Uri.UnescapeDataString(parts[1]));
+                if ((Guid.TryParse(parts[1], out var id) ? id : called?.Id) is not { } project) return null;
+                var place = new Place(Project: project, Environment: Id(uri, "env"), ProjectPlace: parts.ElementAtOrDefault(2) switch
                 {
                     "logs" => ProjectPlace.Logs,
                     "health" or "observability" => ProjectPlace.Health,
                     "settings" => ProjectPlace.Settings,
                     _ => ProjectPlace.Services,
                 });
+                var name = Value(uri, "service");
+                if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
+                return place with { ProjectPlace = ProjectPlace.Services, Service = service, ServicePlace = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview) };
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;
         }
     }
 
-    private static Guid? Id(Uri uri, string name)
+    /// <summary>A service's place by the name an address has for it.</summary>
+    public static ServicePlace? Named(string? tab) => tab switch
+    {
+        "overview" or "bucket" or "files" or "metrics" or "terminal" => ServicePlace.Overview,
+        "code" => ServicePlace.Code,
+        "data" or "database" => ServicePlace.Data,
+        "deployments" => ServicePlace.Deployments,
+        "backups" => ServicePlace.Backups,
+        "logs" => ServicePlace.Logs,
+        "variables" => ServicePlace.Variables,
+        "settings" => ServicePlace.Settings,
+        _ => null,
+    };
+
+    private static Guid? Id(Uri uri, string name) => Guid.TryParse(Value(uri, name), out var id) ? id : null;
+
+    private static string? Value(Uri uri, string name)
     {
         foreach (var part in uri.Query.TrimStart('?').Split('&'))
         {
-            if (part.Split('=') is [var key, var value] && key == name && Guid.TryParse(Uri.UnescapeDataString(value), out var id)) return id;
+            if (part.Split('=', 2) is [var key, { Length: > 0 } value] && key == name) return Uri.UnescapeDataString(value);
         }
         return null;
     }
