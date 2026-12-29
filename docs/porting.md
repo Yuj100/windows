@@ -136,10 +136,13 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   middle the places of what is open, on the right Search, +, how everything is, and the person. The bar is the title
   bar: the window is dragged by it, and Windows keeps its three buttons at its right end. The Mac's numbers for the left
   end leave room for the Mac's buttons, so do not take those (`Servera/Frame/Bar.swift`, `WideFrame.swift`).
-- **Sizes.** The bar is 56 high, as the dashboard's. A window is at least 800 × 520. Below 1100 the bar says less: an arrow for
-  the names above the open one, a dot with a count for how everything is
-  ([The bar](https://github.com/servera-build/ios/blob/main/docs/design.md#the-bar)). What the code has below 700 is the
-  phone's layout, which is not needed.
+- **Sizes.** The bar is 56 high, as the dashboard's. Below 1100 it says less: an arrow for the names above the open one, a dot
+  with a count for how everything is ([The bar](https://github.com/servera-build/ios/blob/main/docs/design.md#the-bar)).
+- **It fits where Windows snaps it.** Half of a laptop's screen is 640 wide at 150% (1920 × 1080), and
+  [Microsoft asks](https://learn.microsoft.com/windows/apps/desktop/modernize/ui/apply-snap-layout-menu) for a window that
+  goes down to 500. So the smallest is to be 500 × 330, not the 800 × 520 it has now. Below 700 the places leave the title
+  bar and stand in a line of their own under it, in the middle; the path, Search, +, the state and the person stay. The
+  phone's layout, with its pill at the foot, is not for a PC.
 - **Coming closer.** A project's card grows into its map, a service's card into its page, and back. With animations
   turned off in Windows, pages only change over
   ([design.md](https://github.com/servera-build/ios/blob/main/docs/design.md)).
@@ -171,6 +174,19 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
 | ⌘, | Ctrl+, | Settings |
 
 A key alone does nothing while someone types or a dialog is open. In the terminal, Ctrl+C belongs to the shell.
+
+**What people are used to on Windows**, where it differs from the Mac. It decides over the Mac app:
+
+| | On Windows |
+|---|---|
+| Right click | What has a menu opens it with a right click, with Shift+F10 and with the menu key, at the pointer or at what is chosen. Nothing is only there: the same is in the page |
+| Dialogs | The button that does it stands on the left, Cancel at the right end ([Dialogs](https://learn.microsoft.com/windows/apps/design/controls/dialogs-and-flyouts/dialogs)): the Mac has them the other way round. Enter does it, Esc cancels. What deletes something does not answer to Enter |
+| More keys | Ctrl+F searches this page too, beside `/`. Ctrl+W closes the window, F11 fills the screen |
+| Back | No arrow of its own in the bar: the mark and the path lead back, and Alt+Left and the mouse's button |
+| Menus | They stay where they fit on the screen, and lie over the window's edge when they must |
+| The window | Comes back with its place, size and whether it filled the screen, on a screen that is still there |
+| Contrast themes | The one place where our colours give way: text, grounds, edges and the focus take the system's `SystemColor…`, and what is chosen is not told by a shade alone. To be done before the first release |
+| Text size | The page grows with it; the bar, as high as it is, only up to 1.3 |
 
 ## Dropping a folder
 
