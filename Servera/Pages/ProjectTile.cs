@@ -56,7 +56,11 @@ internal sealed partial class ProjectTile : Panel
 
     public bool Taken => _card.FocusState != FocusState.Unfocused;
 
-    public void Take() => _card.Focus(FocusState.Programmatic);
+    public void Take(bool seen)
+    {
+        _card.Focus(FocusState.Programmatic);
+        if (seen) _card.StartBringIntoView(new() { AnimationDesired = false });
+    }
 
     /// <summary>Its page is on the way out of it or back, and is the card for so long.</summary>
     public bool Away { set => _card.Opacity = value ? 0 : 1; }
