@@ -19,9 +19,8 @@ internal sealed partial class WindowKeeper
         (_window, _presenter) = (window.AppWindow, presenter);
         _spot = WindowSpot.Again(Kept.Now.Window, Screens());
         var at = _spot.At;
-        // First onto the screen: between two scales Windows changes the size on the way.
-        _window.Move(new(at.X, at.Y));
-        _window.MoveAndResize(new(at.X, at.Y, at.Width, at.Height));
+        // Twice: on the way to a screen with another scale Windows changes the size, and once it is there no more.
+        for (var i = 0; i < 2; i++) _window.MoveAndResize(new(at.X, at.Y, at.Width, at.Height));
         if (_spot.Fills) presenter.Maximize();
 
         // Written down once it rests, and not only when it is closed: Windows shuts down without that.
