@@ -112,10 +112,13 @@ public sealed partial class Demo
 /// <summary>Answers the demo's requests in the layer that would send them: nothing leaves the PC.</summary>
 public sealed class DemoHandler(Demo demo) : HttpMessageHandler
 {
+    /// <summary>The recording is moved to here once, so that a line has the same time however often it is asked for.</summary>
+    private readonly DateTimeOffset _began = DateTimeOffset.UtcNow;
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Method != HttpMethod.Get) return Task.FromResult(Answer(HttpStatusCode.Forbidden, "application/json", Error(Demo.Refusal)));
-        var answer = demo.Get(request.RequestUri!, DateTimeOffset.UtcNow);
+        var answer = demo.Get(request.RequestUri!, _began);
         if (answer == null) return Task.FromResult(Answer(HttpStatusCode.NotFound, "application/json", Error("not in the demo")));
         return Task.FromResult(Answer((HttpStatusCode)answer.Status, answer.ContentType, answer.Body is { } body ? Encoding.UTF8.GetBytes(body) : Convert.FromBase64String(answer.Base64 ?? "")));
 

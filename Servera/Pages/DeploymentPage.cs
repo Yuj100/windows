@@ -129,7 +129,7 @@ internal sealed partial class DeploymentPage : UserControl
         _title.MaxLines = _wide ? 1 : 2;
         _head.Margin = new(_wide ? 20 : 16, _wide ? 12 : 4, right, 14);
         _tools.Margin = new(_wide ? 60 : 20, 0, right, 8);
-        _log.Inset = _wide ? 60 : 20;
+        _log.Look = _log.Look with { Inset = _wide ? 60 : 20, Stacks = !_wide };
         Tools();
         Show();
     }
@@ -303,7 +303,7 @@ internal sealed partial class DeploymentPage : UserControl
             : lines.Count == 0 && word != "" ? Beside(Text.Say($"No lines match “{word}”.", "body", "fg-muted")) : null;
         if (_instead != null) _under.Children.Add(_instead);
         _log.Visibility = _instead == null ? Visibility.Visible : Visibility.Collapsed;
-        if (_instead == null) _log.Say(lines, word);
+        if (_instead == null) _log.Say(lines, word == "" ? Array.Empty<string>() : new[] { word });
 
         FrameworkElement Unread()
         {
@@ -372,7 +372,7 @@ internal sealed partial class DeploymentPage : UserControl
         try { await File.WriteAllLinesAsync(path, lines.Select(line => $"{line.Ts.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} {line.Line}")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            await new ContentDialog { Title = "The log could not be saved", Content = e.Message, CloseButtonText = "OK", XamlRoot = XamlRoot, RequestedTheme = ActualTheme }.ShowAsync();
+            await Dialogs.New(this, "The log could not be saved", e.Message, close: "OK").ShowAsync();
         }
     }
 

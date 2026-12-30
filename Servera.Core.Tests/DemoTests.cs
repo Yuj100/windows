@@ -50,6 +50,15 @@ public class DemoTests
     }
 
     [Fact]
+    public async Task ALineHasTheSameTimeHoweverOftenItIsAskedFor()
+    {
+        async Task<string> Lines() => await Client.GetStringAsync($"{Storefront}/logs?{Production}", TestContext.Current.CancellationToken);
+        var first = await Lines();
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+        Assert.Equal(first, await Lines());
+    }
+
+    [Fact]
     public async Task NothingInItChanges()
     {
         var answer = await Client.PostAsync($"{Storefront}/arrange", null, TestContext.Current.CancellationToken);
