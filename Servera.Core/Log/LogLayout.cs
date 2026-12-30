@@ -24,6 +24,8 @@ public sealed class LogLayout(Func<string, double, IReadOnlyList<Range>> uneven)
     private const int Again = 8;
     /// <summary>Between the time and the text, above the first line, and around each.</summary>
     private const double Gap = 16, Top = 8, Above = 2, Below = 2;
+    /// <summary>How many lines it remembers the rows of, those that are not shown any more among them.</summary>
+    private const int Known = 30_000;
 
     private readonly Dictionary<long, (IReadOnlyList<Range> Rows, bool Even)> _shapes = [];
     private readonly Dictionary<long, int> _places = [];
@@ -47,7 +49,7 @@ public sealed class LogLayout(Func<string, double, IReadOnlyList<Range>> uneven)
     {
         (Inset, Row) = (inset, row);
         var letters = Math.Max(8, (int)((width - inset - (inset + 8 * letter + Gap)) / letter));
-        if (letters != _letters || letter != Letter) _shapes.Clear();
+        if (letters != _letters || letter != Letter || _shapes.Count > Known) _shapes.Clear();
         (Letter, _letters) = (letter, letters);
         _items.Clear();
         _places.Clear();
@@ -118,11 +120,20 @@ public sealed class LogLayout(Func<string, double, IReadOnlyList<Range>> uneven)
     public string Text(((int Place, int At) From, (int Place, int At) To) marked) => string.Join("\r\n", Enumerable.Range(marked.From.Place, marked.To.Place - marked.From.Place + 1)
         .Select(place => _items[place].Line.Text[Marked(marked, place, _items[place].Line.Text.Length)!.Value]));
 
-    /// <summary>Every place of a word in a text, whatever its capitals.</summary>
-    public static IEnumerable<Range> Hits(string text, string word)
+    /// <summary>The rows of a line that are in sight between two heights. A line can have thousands of them.</summary>
+    public Range InSight(LogItem item, double top, double bottom)
+    {
+        var first = Math.Clamp((int)Math.Floor((top - RowsY(item)) / Row), 0, item.Rows.Count);
+        return first..Math.Clamp((int)Math.Ceiling((bottom - RowsY(item)) / Row), first, item.Rows.Count);
+    }
+
+    /// <summary>Every place of a word in a part of a text, and in what reaches into it, whatever its capitals.</summary>
+    public static IEnumerable<Range> Hits(string text, string word, Range? part = null)
     {
         if (word == "") yield break;
-        for (var at = 0; (at = text.IndexOf(word, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += word.Length) yield return at..(at + word.Length);
+        var (from, length) = (part ?? Range.All).GetOffsetAndLength(text.Length);
+        var end = Math.Min(text.Length, from + length + word.Length - 1);
+        for (var at = Math.Max(0, from - word.Length + 1); at < end && (at = text.IndexOf(word, at, end - at, StringComparison.OrdinalIgnoreCase)) >= 0; at += word.Length) yield return at..(at + word.Length);
     }
 
     /// <summary>

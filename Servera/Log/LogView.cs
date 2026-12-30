@@ -40,8 +40,11 @@ internal sealed partial class LogView : UserControl
     private double _at;
     /// <summary>How long it was and how much of it could be seen, when it last moved.</summary>
     private (double Long, double Seen) _room;
-    /// <summary>It gets another height with the next layout.</summary>
+    /// <summary>It gets another height with the next layout, and goes there then.</summary>
     private bool _grows;
+    private double? _then;
+    /// <summary>The line it glides to.</summary>
+    private long? _aim;
     private (LogSpot From, LogSpot To)? _marked;
     /// <summary>Where the pointer was pressed, and where on the page it is now.</summary>
     private (LogSpot Spot, Point At)? _press;
@@ -56,7 +59,11 @@ internal sealed partial class LogView : UserControl
         (IsTabStop, UseSystemFocusVisuals, FocusVisualMargin) = (true, true, new(4));
         this.Named("Log");
         _canvas.RegionsInvalidated += Draw;
-        _way.ViewChanged += (_, _) => { if (!_grows) Moved(_way.VerticalOffset); };
+        _way.ViewChanged += (_, e) =>
+        {
+            if (!e.IsIntermediate) _aim = null;
+            if (!_grows) Moved(_way.VerticalOffset);
+        };
         _way.SizeChanged += (_, _) => Lay();
         _canvas.SizeChanged += Grown;
         _further.Tick += (_, _) => Drag();
@@ -91,7 +98,7 @@ internal sealed partial class LogView : UserControl
     {
         if (_layout.Place(line) is not { } place) return;
         _follows = false;
-        To(_layout.Items[place].Y - Foot, glides: true);
+        if (To(_layout.Items[place].Y - Foot, glides: true)) _aim = line;
     }
 
     /// <returns>Whether something was marked, and is not any more.</returns>
@@ -109,16 +116,19 @@ internal sealed partial class LogView : UserControl
     private void Lay()
     {
         if (_way.ActualWidth < 1 || _way.ActualHeight < 1 || _way.Content == null) return;
-        // What is read stays where it is.
-        var read = !_follows && _layout.At(_at + 24) is { } first ? _layout.Items[first] : null;
-        var above = read == null ? 0 : read.Y - _at;
+        // What is read stays where it is, and what it glides to is still where it glides.
+        var read = _follows ? null : (_aim is { } aim ? _layout.Place(aim) : _layout.At(_at + 24)) is { } first ? _layout.Items[first] : null;
+        var above = read == null ? 0 : _aim == null ? read.Y - _at : Foot;
         _layout.Lay(_lines, _way.ActualWidth, Inset, _pen.Letter, _pen.Row);
         var height = Math.Max(_way.ActualHeight, _layout.Height + Foot);
-        _grows |= _canvas.Height != height;
+        // It may have been about to get another one, and does not now.
+        _grows = Math.Abs(_canvas.ActualHeight - height) >= 1;
         _canvas.Height = height;
         _canvas.Invalidate();
         if (_follows) To(End);
-        else if (read != null && _layout.Items.Count > 0) To(_layout.Items[_layout.Place(read.Line.Id) ?? 0].Y - above);
+        // Lines that come at the end move nothing.
+        else if (read != null && _layout.Items.Count > 0 && _layout.Items[_layout.Place(read.Line.Id) ?? 0].Y is var y && y != read.Y) To(y - above);
+        if (!_grows && _then is { } then) To(then);
         Look();
     }
 
@@ -127,16 +137,19 @@ internal sealed partial class LogView : UserControl
     {
         if (!_grows) return;
         _grows = false;
-        To(_at);
+        // Where it was on its way to, or where it is by now: what it said of that meanwhile was not heard.
+        if (_then is { } then) To(then); else Moved(_way.VerticalOffset);
     }
 
-    private void To(double y, bool glides = false)
+    /// <returns>Whether it is on its way there. It says itself where it is then.</returns>
+    private bool To(double y, bool glides = false)
     {
         y = Math.Clamp(y, 0, End);
         glides &= Motion.On && !_grows;
+        (_aim, _then) = (null, _grows ? y : null);
         if (!_grows) _way.ChangeView(null, y, null, disableAnimation: !glides);
-        // On its way it says itself where it is.
         if (!glides) _at = y;
+        return glides;
     }
 
     private void Moved(double at)
@@ -144,8 +157,10 @@ internal sealed partial class LogView : UserControl
         var (was, room) = (_at, (_canvas.Height, _way.ActualHeight));
         var fits = room != _room;
         (_at, _room) = (at, room);
-        // Someone reads further up, or came back to the end. In a window of another size it is moved without anybody.
-        if (at >= End - AtEnd) _follows = true;
+        // Someone reads further up, or came back to the end. In a window of another size it is moved without anybody, and on its
+        // way to a line it only comes past.
+        if (_aim != null) { }
+        else if (at >= End - AtEnd) _follows = true;
         else if (fits && _follows) DispatcherQueue.TryEnqueue(() => { if (_follows) To(End); });
         else if (at < was) _follows = false;
         Look();
@@ -196,7 +211,7 @@ internal sealed partial class LogView : UserControl
             for (var i = _layout.At(region.Top) ?? int.MaxValue; i < _layout.Items.Count && _layout.Items[i].Y < region.Bottom; i++)
             {
                 var item = _layout.Items[i];
-                _pen.Write(to, _layout, item, canvas.ActualWidth, _word, LogLayout.Marked(marked, i, item.Line.Text.Length));
+                _pen.Write(to, _layout, item, (region.Top, region.Bottom), _word, LogLayout.Marked(marked, i, item.Line.Text.Length));
             }
         }
     }
@@ -284,6 +299,8 @@ internal sealed partial class LogView : UserControl
 
     protected override void OnKeyDown(KeyRoutedEventArgs e)
     {
+        // With Alt they lead back and forward, and a step farther away.
+        if (e.KeyStatus.IsMenuKeyDown) return;
         var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
         var page = _way.ActualHeight - 2 * _pen.Row;
         switch (e.Key)

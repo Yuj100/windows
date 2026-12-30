@@ -58,9 +58,10 @@ internal sealed class LogPen
 
     // MARK: Writing
 
+    /// <param name="seen">From which height to which it is in sight.</param>
     /// <param name="word">What was searched for.</param>
     /// <param name="marked">What is marked of it, to be copied.</param>
-    public void Write(CanvasDrawingSession to, LogLayout layout, LogItem item, double width, string word, Range? marked)
+    public void Write(CanvasDrawingSession to, LogLayout layout, LogItem item, (double Top, double Bottom) seen, string word, Range? marked)
     {
         var (line, inset) = (item.Line, (float)layout.Inset);
         if (line.Fails) to.FillRectangle(inset / 2 - (inset > 24 ? 0 : 2), (float)item.Y, 3, (float)item.Height, Inks.Colour("danger"));
@@ -68,9 +69,13 @@ internal sealed class LogPen
         // Several lines of one second say it once.
         if (!item.SameTime) to.DrawText(Format.Time(line.At), inset, y, Inks.Colour("fg-subtle"), _row);
         var ink = Inks.Colour(line.Under ? "fg-muted" : "fg");
-        var hits = LogLayout.Hits(line.Text, word).ToArray();
-        foreach (var row in item.Rows)
+        var (first, count) = layout.InSight(item, seen.Top, seen.Bottom).GetOffsetAndLength(item.Rows.Count);
+        if (count == 0) return;
+        var hits = LogLayout.Hits(line.Text, word, item.Rows[first].Start..item.Rows[first + count - 1].End).ToArray();
+        y += first * (float)Row;
+        for (var i = first; i < first + count; i++)
         {
+            var row = item.Rows[i];
             using var other = item.Even ? null : LayOut(line.Text[row], _row, float.MaxValue);
             foreach (var hit in hits) Fill(row, hit, Inks.Colour("fg"), 0.15);
             if (marked is { } part)

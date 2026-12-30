@@ -121,6 +121,21 @@ public class LogTests
         Assert.Equal([0..2, 2..4], LogLayout.Hits("aaaaa", "aa"));
         Assert.Empty(LogLayout.Hits("Error", ""));
         Assert.Empty(LogLayout.Hits("", "x"));
+        // Only those that are seen are looked for, also where only an end of one is.
+        Assert.Equal([10..15], LogLayout.Hits("Error: an error, no Error", "error", 11..13));
+        Assert.Equal([0..5], LogLayout.Hits("Error: an error", "error", 4..9));
+        Assert.Empty(LogLayout.Hits("Error: an error", "error", 5..10));
+    }
+
+    [Fact]
+    public void OnlyTheRowsInSightAreDrawn()
+    {
+        var layout = Laid(Line(1, new string('x', 200)));
+        // Ten rows of 20, the first from 10 on.
+        Assert.Equal((10, 10), (layout.Items[0].Rows.Count, LogLayout.RowsY(layout.Items[0])));
+        Range InSight(double top, double bottom) => layout.InSight(layout.Items[0], top, bottom);
+        Assert.Equal([0..10, 0..1, 1..3, 2..3, 9..10], [InSight(0, 900), InSight(0, 30), InSight(30, 70), InSight(69, 70), InSight(209, 900)]);
+        Assert.Equal([0..0, 10..10], [InSight(0, 9), InSight(210, 900)]);
     }
 
     [Fact]
