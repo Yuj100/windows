@@ -11,6 +11,9 @@ internal sealed record OpenService(Installation Installation, OpenProject Projec
 {
     /// <param name="what">"metrics?since=24h".</param>
     public Task<T?> Ask<T>(string what, JsonTypeInfo<T> type) where T : class => Installation.Ask(Item.Service.Id, what, Project.Environment, type);
+
+    /// <summary>It is a person, and another one than who looks at it.</summary>
+    public bool IsElse(Guid? person) => person != null && person != Installation.Me?.User.Id;
 }
 
 /// <summary>A part of a service's page.</summary>

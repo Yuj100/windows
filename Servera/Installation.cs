@@ -19,6 +19,7 @@ internal sealed record OpenProject(ProjectSummary Project, Guid? Environment, Ca
 internal sealed class Installation
 {
     private readonly HttpClient _http = new(new DemoHandler(new Demo(typeof(Installation).Assembly.GetManifestResourceStream("demo.json")!))) { BaseAddress = new(Demo.Address, "/api/v1/") };
+    private readonly Dictionary<Guid, Dictionary<Guid, string>> _people = [];
 
     /// <summary>Every project the person can see.</summary>
     public IReadOnlyList<ProjectSummary> Projects { get; private set; } = [];
@@ -65,6 +66,21 @@ internal sealed class Installation
     {
         try { return await _http.GetFromJsonAsync($"services/{service}/{what}{(what.Contains('?') ? '&' : '?')}environment={environment}", type); }
         catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return null; }
+    }
+
+    /// <summary>A deployment as it goes, with its log.</summary>
+    public DeploymentStream Deployment(Guid id) => new(_http, id);
+
+    /// <summary>What the others in a workspace are called, by their numbers. The person themself is not among them.</summary>
+    public async Task<Dictionary<Guid, string>> People(Guid workspace)
+    {
+        if (_people.TryGetValue(workspace, out var known)) return known;
+        try
+        {
+            var people = await _http.GetFromJsonAsync($"workspaces/{workspace}/members", Answers.Default.WorkspacePeople);
+            return _people[workspace] = (people?.Members ?? []).Where(one => one.UserId != Me?.User.Id && one.Name is { Length: > 0 }).DistinctBy(one => one.UserId).ToDictionary(one => one.UserId, one => one.Name!);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return []; }
     }
 
     private async Task<MapScene> Scene(ProjectSummary project, Guid? environment, Canvas canvas, int? services)

@@ -28,6 +28,8 @@ public class PlaceTests
         Assert.Equal(at, Place.Of($"{At}?service={Other}"));
         Assert.Equal(at with { Environment = Project, ServicePlace = ServicePlace.Logs }, Place.Of($"{At}?env={Project}&service={Other}&tab=logs"));
         // By the names of earlier versions, and by what is open in it.
+        Assert.Equal(at with { ServicePlace = ServicePlace.Deployments, Deployment = Project }, Place.Of($"{At}?service={Other}&deployment={Project}"));
+        Assert.Null(Place.Of($"{At}?service={Other}&tab=logs&deployment={Project}")!.Deployment);
         foreach (var (rest, place) in new[] { ("tab=metrics", ServicePlace.Overview), ("tab=database", ServicePlace.Data), ("tab=new", ServicePlace.Overview), ("deployment=1", ServicePlace.Deployments), ("section=scale", ServicePlace.Settings), ("tab=logs&section=scale", ServicePlace.Logs) })
         {
             Assert.Equal(place, Place.Of($"{At}?service={Other}&{rest}")!.ServicePlace);
@@ -69,6 +71,22 @@ public class PlaceTests
         route.Back();
         route.Home();
         Assert.Equal((null, null), (route.Place.Project, route.Place.Service));
+    }
+
+    /// <summary>A deployment is a step closer than the list of them, which any other way leaves.</summary>
+    [Fact]
+    public void ADeploymentLeadsBackToAllOfThem()
+    {
+        var route = new Route(new(Project: Project, Service: Other));
+        route.OpenDeployment(Project);
+        Assert.Equal((ServicePlace.Deployments, (Guid?)Project), (route.Place.ServicePlace, route.Place.Deployment));
+        Assert.Null(route.Place.LeaveService().Deployment);
+        Assert.Equal((ServicePlace.Logs, (Guid?)null, (Guid?)Other), (route.Place.In(ServicePlace.Logs).ServicePlace, route.Place.In(ServicePlace.Logs).Deployment, route.Place.Service));
+        route.Farther();
+        Assert.Equal((ServicePlace.Deployments, (Guid?)null, (Guid?)Other), (route.Place.ServicePlace, route.Place.Deployment, route.Place.Service));
+        route.Back();
+        route.OpenService(Project);
+        Assert.Null(route.Place.Deployment);
     }
 
     [Theory]

@@ -153,7 +153,10 @@ cursor and a search (`Servera/Pages/Logs/LogFeed.swift`).
   lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
   arrows by where they stand, Enter opens.
 - **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
-  Overview is here; the other words lead to an `EmptyPage` until their pages are.
+  Overview and Deployments are here; the other words lead to an `EmptyPage` until their pages are.
+- **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
+  one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
+  `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:

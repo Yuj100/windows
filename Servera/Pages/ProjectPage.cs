@@ -18,7 +18,9 @@ internal sealed partial class ProjectPage : UserControl
     private readonly Approach _approach = new();
     private ProjectPlace? _behind;
     /// <summary>What the page in front shows.</summary>
-    private (Guid Service, ServicePlace Place)? _front;
+    private (Guid Service, ServicePlace Place, Guid? Deployment)? _front;
+    /// <summary>All of them, as they were left for one of them.</summary>
+    private DeploymentsPage? _deployments;
     private int _step;
 
     /// <param name="scaling">The map drawn as at this scaling, whatever the screen's is.</param>
@@ -34,10 +36,20 @@ internal sealed partial class ProjectPage : UserControl
 
     public bool Shows(Guid project, Guid? environment) => (_project.Project.Id, _project.Environment) == (project, environment);
 
-    public void Dress() { if (Map is { } map) map.Dark = Inks.Dark; }
+    public void Dress()
+    {
+        if (Map is { } map) map.Dark = Inks.Dark;
+        foreach (var page in _approach.Pages.OfType<DeploymentPage>()) page.Dress();
+    }
+
+    /// <summary>The deployment in view.</summary>
+    public DeploymentPage? Deployment => _approach.Open?.Pages.Page as DeploymentPage;
 
     /// <summary>What is in view is asked for once more.</summary>
-    public void Refresh() { foreach (var page in _approach.Pages.OfType<ServicePage>()) _ = page.Load(); }
+    public void Refresh()
+    {
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), _ => Task.CompletedTask };
+    }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
     public async void Show(Place place, bool atOnce)
@@ -53,6 +65,7 @@ internal sealed partial class ProjectPage : UserControl
         if (place.Service is not { } id)
         {
             _step++;
+            _deployments = null;
             _approach.Leave();
             return;
         }
@@ -60,20 +73,39 @@ internal sealed partial class ProjectPage : UserControl
         var item = _project.Service(id);
         var at = item == null ? ServicePlace.Overview : ServiceBrief.Of(item).In(place.ServicePlace);
         var step = ++_step;
+        var deployment = at == ServicePlace.Deployments ? place.Deployment : null;
         // Also when it was on its way back and is turned around.
-        if (view.Pages.Page != null && _front == (id, at)) return;
+        if (view.Pages.Page != null && _front == (id, at, deployment)) return;
         // The ground begins to open at once, whatever there is to do for the page.
         if (view.Pages.Page == null && !atOnce) await Motion.Seen();
-        var page = await Page(item, at);
+        var page = await Page(item, at, deployment);
         // Someone went on before it was there.
-        if (step != _step) return;
-        _front = (id, at);
+        if (step != _step) { (page as DeploymentPage)?.Leave(); return; }
+        var was = _front;
+        _front = (id, at, deployment);
+        _deployments = page as DeploymentsPage ?? (deployment != null ? _deployments : null);
         view.Turn(page);
+        // The keys go on where they were.
+        if (page is DeploymentsPage all && was is { Deployment: { } left } && was.Value.Service == id) { all.UpdateLayout(); all.Take(left); }
     }
 
-    private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at)
+    private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at, Guid? deployment)
     {
         if (item == null) return new EmptyPage("This service is not here", "It was deleted, or it runs in another environment.", ("Back to the Project", _route.Farther));
+        if (at == ServicePlace.Deployments)
+        {
+            if (deployment == null && _deployments?.Service == item.Service.Id) return _deployments;
+            var open = new OpenService(_installation, _project, item);
+            if (deployment is { } id)
+            {
+                var one = new DeploymentPage(open, _route, id);
+                await Task.WhenAny(one.Load(), Task.Delay(200));
+                return one;
+            }
+            var all = new DeploymentsPage(open, _route);
+            await Task.WhenAny(all.Load(), Task.Delay(200));
+            return all;
+        }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());
         var page = new ServicePage(_installation, _route, _project, item);

@@ -123,7 +123,10 @@ public sealed record Service(Guid Id, string Name, string Kind, string? Template
 public sealed record ServiceConfig(ServiceSource? Source, ServiceDeploy? Deploy = null, ServiceNetworking? Networking = null);
 
 /// <param name="Scale">Between how many instances a function goes.</param>
-public sealed record ServiceDeploy(string? CronSchedule, ServiceLimits? Resources, ServiceScale? Scale);
+/// <param name="StartArgs">A program and its arguments, run without a shell, in place of a command (ADR 0132).</param>
+/// <param name="PreDeployCommand">Runs before a new version starts.</param>
+public sealed record ServiceDeploy(
+    string? CronSchedule, ServiceLimits? Resources, ServiceScale? Scale, string? StartCommand = null, IReadOnlyList<string>? StartArgs = null, string? PreDeployCommand = null);
 
 public sealed record ServiceScale(int? MinInstances);
 
@@ -131,11 +134,6 @@ public sealed record ServiceScale(int? MinInstances);
 public sealed record ServiceLimits(double? Cpus, double? MemoryMB);
 
 public sealed record ServiceNetworking(int? Port);
-
-public sealed record Deployment(Guid Id, string Status, ServiceConfig? Config, DateTimeOffset? BuildStartedAt, DateTimeOffset? StartedAt, DateTimeOffset? LiveAt, DateTimeOffset? FinishedAt, DateTimeOffset? UpdatedAt, DeploymentSource? Source = null);
-
-/// <param name="Upload">The folder it was made of, when that came from a computer.</param>
-public sealed record DeploymentSource(string? Upload);
 
 public sealed record Replica(string? Name, string? State, string? Detail, bool? OomKilled, double? MemoryBytes)
 {
@@ -147,7 +145,7 @@ public sealed record Replica(string? Name, string? State, string? Detail, bool? 
     public string Says => string.Join(": ", new[] { OomKilled == true ? "Out of memory" : State is { Length: > 0 } state ? char.ToUpperInvariant(state[0]) + state[1..] : null, Detail }.Where(one => !string.IsNullOrEmpty(one)));
 }
 
-public sealed record ServiceSource(string? Type, string? Repo, string? Image);
+public sealed record ServiceSource(string? Type, string? Repo, string? Image, string? Branch = null);
 
 /// <summary>How a service is, as the server says it: no screen works this out for itself.</summary>
 /// <param name="Doing">What a newer deployment is doing, if one is on its way.</param>
@@ -233,4 +231,9 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(ServiceVariables))]
 [JsonSerializable(typeof(CronRuns))]
 [JsonSerializable(typeof(FunctionActivity))]
+[JsonSerializable(typeof(Deployment))]
+[JsonSerializable(typeof(IReadOnlyList<Deployment>))]
+[JsonSerializable(typeof(IReadOnlyList<DeploymentLine>))]
+[JsonSerializable(typeof(WorkspacePeople))]
+[JsonSerializable(typeof(OneDeployment))]
 public sealed partial class Answers : JsonSerializerContext;

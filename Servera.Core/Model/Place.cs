@@ -14,15 +14,22 @@ public enum ServicePlace { Overview, Code, Data, Deployments, Backups, Logs, Var
 /// a link and a row of what needs someone all say it the same way.
 /// </summary>
 /// <param name="Environment">The environment in view; without one, the one a project opens with.</param>
+/// <param name="Deployment">The one that is open, a step closer than all of the service's deployments.</param>
 public sealed record Place(
     HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services,
-    Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview)
+    Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview, Guid? Deployment = null)
 {
-    /// <summary>One step back: from a service to its project, from there to every project. Null where there is nowhere further back.</summary>
-    public Place? Farther => Service != null ? LeaveService() : Project != null ? LeaveProject() : null;
+    /// <summary>
+    /// One step back: from a deployment to all of them, from a service to its project, from there to every project. Null where
+    /// there is nowhere further back.
+    /// </summary>
+    public Place? Farther => Deployment != null ? this with { Deployment = null } : Service != null ? LeaveService() : Project != null ? LeaveProject() : null;
 
     /// <summary>The service's place stays as it was: the page on its way out does not change under the eye.</summary>
-    public Place LeaveService() => this with { Service = null };
+    public Place LeaveService() => this with { Service = null, Deployment = null };
+
+    /// <summary>A word of the service in view.</summary>
+    public Place In(ServicePlace place) => this with { ServicePlace = place, Deployment = null };
 
     /// <summary>The place in the project too.</summary>
     public Place LeaveProject() => LeaveService() with { Project = null, Environment = null };
@@ -66,7 +73,8 @@ public sealed record Place(
                 if (place.ProjectPlace != ProjectPlace.Services) return place;
                 var name = Value(uri, "service");
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
-                return place with { Service = service, ServicePlace = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview) };
+                var tab = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview);
+                return place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;
