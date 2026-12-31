@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Servera.Core.Data;
 
 namespace Servera.Core.Model;
 
@@ -241,4 +242,10 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(IReadOnlyList<DeploymentLine>))]
 [JsonSerializable(typeof(WorkspacePeople))]
 [JsonSerializable(typeof(OneDeployment))]
+[JsonSerializable(typeof(DataService))]
+[JsonSerializable(typeof(IReadOnlyList<DataTable>))]
+[JsonSerializable(typeof(IReadOnlyList<DataFilter>))]
+[JsonSerializable(typeof(RowsPage))]
+[JsonSerializable(typeof(KeysPage))]
+[JsonSerializable(typeof(KeyDetail))]
 public sealed partial class Answers : JsonSerializerContext;

@@ -194,4 +194,22 @@ public class PlaceTests
         for (; route.CanGoBack; back++) route.Back();
         Assert.Equal(60, back);
     }
+
+    [Theory]
+    [InlineData("", DataView.Browse, null)]
+    [InlineData("&open=public.orders", DataView.Browse, "public.orders")]
+    [InlineData("&open=user%3A1", DataView.Browse, "user:1")]
+    [InlineData("&section=query&open=x", DataView.Query, null)]
+    [InlineData("&section=health", DataView.Health, null)]
+    public void AnAddressNamesWhatIsOpenInADatabase(string rest, DataView view, string? open)
+    {
+        var at = Place.Of($"{At}?service={Other}&tab=data{rest}")!;
+        Assert.Equal((ServicePlace.Data, new DataPlace(view, open)), (at.ServicePlace, at.Data));
+        // It is this page's alone, and still there when someone comes back.
+        Assert.Equal(new DataPlace(), at.In(ServicePlace.Backups).Data);
+        Assert.Equal(at, at.In(ServicePlace.Backups).In(ServicePlace.Data));
+        Assert.Equal(new LogPlace(), at.Log);
+        Assert.Equal(new DataPlace(), at.In(ServicePlace.Logs).Ask(new LogPlace("timeout")).Data);
+        Assert.Equal(at with { }, at.Open(new()).Open(new(view, open)));
+    }
 }

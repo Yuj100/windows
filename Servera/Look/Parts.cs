@@ -42,21 +42,21 @@ internal static class Parts
     /// <summary>A button with a word in it, on a ground of its own.</summary>
     /// <param name="main">The one thing to do: at most one of a page's.</param>
     /// <param name="away">It leads out of the app.</param>
-    public static Button Pill(string word, bool main = false, bool away = false)
+    public static Button Pill(string word, bool main = false, bool away = false, Ground on = Ground.Page)
     {
         var ink = main ? "accent-fg" : "fg";
-        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(16, 0, 16, 0), Children = { Text.Say(word, "body", ink, Microsoft.UI.Text.FontWeights.Medium) } };
-        if (away) words.Children.Add(Icons.Drawn(Icons.ArrowUpRight, 16, Inks.Of(main ? ink : "fg-muted")));
+        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(16, 0, 16, 0), Children = { Text.Say(word, "body", ink, Microsoft.UI.Text.FontWeights.Medium, on) } };
+        if (away) words.Children.Add(Icons.Drawn(Icons.ArrowUpRight, 16, Inks.Of(main ? ink : "fg-muted", on)));
         var ground = new Border { CornerRadius = new(18), Height = 36, Child = words };
-        return Quiet(ground, word).On(ground, main ? "accent" : "surface-2", main ? "accent-hover" : "surface-3");
+        return Quiet(ground, word).On(ground, main ? "accent" : "surface-2", main ? "accent-hover" : "surface-3", on);
     }
 
     /// <summary>Its ground is always there, and another one under the pointer.</summary>
-    private static Button On(this Button button, Border ground, string usual, string near)
+    private static Button On(this Button button, Border ground, string usual, string near, Ground on = Ground.Page)
     {
-        (button.Background, button.Padding, ground.Background) = (Inks.Of(near), new(0), Inks.Of(usual));
-        button.PointerEntered += (_, _) => ground.Background = Inks.Of(near);
-        button.PointerExited += (_, _) => ground.Background = Inks.Of(usual);
+        (button.Background, button.Padding, ground.Background) = (Inks.Of(near, on), new(0), Inks.Of(usual, on));
+        button.PointerEntered += (_, _) => ground.Background = Inks.Of(near, on);
+        button.PointerExited += (_, _) => ground.Background = Inks.Of(usual, on);
         return button;
     }
 

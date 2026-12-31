@@ -159,7 +159,7 @@ few thousand, which is all the edges remember. New ones are asked for every thre
   lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
   arrows by where they stand, Enter opens.
 - **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
-  Overview, Code, Deployments and Logs are here; the other words lead to an `EmptyPage` until their pages are.
+  Overview, Data, Code, Deployments and Logs are here; the other words lead to an `EmptyPage` until their pages are.
 - **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
   one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
   `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go. A canvas never lets go of the
@@ -169,6 +169,12 @@ few thousand, which is all the edges remember. New ones are asked for every thre
 - **The code of a function** (`Servera/Pages/CodePage.cs`) is only read until someone can sign in, so it is text and no editor yet
   (`Servera/Look/CodeView.cs`). The text runs through linked pages and is marked as one; only the pages near the view are painted,
   or a file of half a megabyte takes 600 MB. Its colours (`Servera.Core/Syntax.cs`) are the ones of JSON and XML in a log, too.
+- **The data of a database** (`Servera/Pages/DataPage.cs`) is only read until someone can sign in: the tables of PostgreSQL, MySQL and
+  MariaDB (`Servera/Data/TableBrowse.cs`) and the keys of Redis and Valkey (`KeyBrowse.cs`). Query, Health and the documents of MongoDB
+  lead to an `EmptyPage`. Both show rows in one grid (`DataGrid.cs`), drawn like a log: only the cells in sight, and only the rows
+  around them are asked for. Where a column stands and where a key leads are rules without a window (`Servera.Core/Data/GridLayout.cs`).
+  Windows loses the place of what it draws beyond some 16 million points, so a grid ends after 300,000 rows; an order or a condition
+  leads to the others.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:
@@ -314,11 +320,11 @@ half a minute and writes down how long the frames took. Measure a release build:
 
 1. **The frame, on the demo:** a window with the bar, the projects, a project's map, the pages of a service, light and
    dark. By one person, in parts: the map, the bar, the projects, a service's overview, its
-   code, its deployments and the logs are here, the other pages follow.
+   data, its code, its deployments and the logs are here, the other pages follow.
 2. **A real installation:** signing in, several installations, live changes, redeploy and rollback, logs, variables,
    settings with their changes.
 3. **What a PC adds:** the tray and its toasts, `servera:` links, several windows, dropping a folder.
-4. **The rest:** databases, the terminal, servers, all of Settings, adding every kind of service.
+4. **The rest:** asking and changing databases, the terminal, servers, all of Settings, adding every kind of service.
 
 `ServeraMacUITests/FrameUITests.swift` walks through every place of the Mac app: a good list to check a version against.
 

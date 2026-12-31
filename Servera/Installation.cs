@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Servera.Core.Data;
 using Servera.Core.Log;
 using Servera.Core.Map;
 using Servera.Core.Model;
@@ -77,6 +78,9 @@ internal sealed class Installation
 
     /// <summary>What a service is asked through its domains.</summary>
     public RequestSource Requests(Guid service, Guid? environment) => new(_http, service, environment);
+
+    /// <summary>What a database holds.</summary>
+    public DataSource Data(Guid service, Guid? environment) => new(_http, service, environment);
 
     /// <summary>Its address in the dashboard.</summary>
     public Uri Address => Demo.Address;

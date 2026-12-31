@@ -57,6 +57,15 @@ public static class Format
     /// <summary>"1,234".</summary>
     public static string Count(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>A number where only its size matters: "950", "12k", "1.2M".</summary>
+    public static string Short(double n) => !double.IsFinite(n) ? Unknown : Math.Abs(n) switch
+    {
+        < 1000 => Trim(n),
+        < 999_500 => $"{Trim(n / 1000)}k",
+        < 999_500_000 => $"{Trim(n / 1_000_000)}M",
+        _ => $"{Trim(n / 1_000_000_000)}B",
+    };
+
     /// <summary>How long ago, rounded down: "48 min ago", "yesterday"; after a month the date. A time ahead is "in 3 hr".</summary>
     public static string Ago(DateTimeOffset at, DateTimeOffset now)
     {

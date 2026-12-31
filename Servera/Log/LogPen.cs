@@ -13,7 +13,7 @@ namespace Servera.Log;
 internal sealed class LogPen
 {
     /// <summary>The terminal's own letters come with it, and not every Windows has them.</summary>
-    private static readonly string Face = CanvasFontSet.GetSystemFontSet().GetMatchingFonts([new(CanvasFontPropertyIdentifier.FamilyName, "Cascadia Mono", "")]).Fonts.Count > 0 ? "Cascadia Mono" : "Consolas";
+    public static readonly string Face = CanvasFontSet.GetSystemFontSet().GetMatchingFonts([new(CanvasFontPropertyIdentifier.FamilyName, "Cascadia Mono", "")]).Fonts.Count > 0 ? "Cascadia Mono" : "Consolas";
     private readonly CanvasTextFormat _row = Written(CanvasWordWrapping.NoWrap), _rows = Written(CanvasWordWrapping.Wrap), _letters = Written(CanvasWordWrapping.Character);
     /// <summary>The name of a day is the app's word, not a program's. It stands on its foot.</summary>
     private readonly CanvasTextFormat _day = new() { FontFamily = Text.InterFile, FontWeight = FontWeights.Medium, WordWrapping = CanvasWordWrapping.NoWrap, VerticalAlignment = CanvasVerticalAlignment.Bottom };

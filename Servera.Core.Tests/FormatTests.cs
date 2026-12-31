@@ -11,6 +11,7 @@ public class FormatTests
         foreach (var one in format.GetProperty("latency").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Latency(one.GetProperty("ms").GetDouble()));
         foreach (var one in format.GetProperty("duration").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Duration(TimeSpan.FromMilliseconds(one.GetProperty("ms").GetInt64())));
         foreach (var one in format.GetProperty("count").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Count(one.GetProperty("value").GetInt64()));
+        foreach (var one in format.GetProperty("count").EnumerateArray()) Assert.Equal(one.GetProperty("short").GetString(), Format.Short(one.GetProperty("value").GetInt64()));
         var now = DateTimeOffset.UtcNow;
         foreach (var one in format.GetProperty("ago").EnumerateArray()) Assert.Equal(one.GetProperty("text").GetString(), Format.Ago(now.AddSeconds(-one.GetProperty("seconds").GetInt64()), now));
     }

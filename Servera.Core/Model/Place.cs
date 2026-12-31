@@ -20,6 +20,13 @@ public enum ServicePlace { Overview, Code, Data, Deployments, Backups, Logs, Var
 /// <param name="Request">The open request, by its key.</param>
 public sealed record LogPlace(string Q = "", LogSpan? Span = null, long? Line = null, bool Requests = false, string? Request = null);
 
+/// <summary>The parts of a database's page.</summary>
+public enum DataView { Browse, Query, Health }
+
+/// <summary>Where someone is in a database.</summary>
+/// <param name="Open">The table, "public.orders", or the key that is open. Without one it is the last one, or the first.</param>
+public sealed record DataPlace(DataView View = DataView.Browse, string? Open = null);
+
 /// <summary>
 /// Where a window is, the same in the dashboard and every app: every project, one of them, or one of its services. So a window,
 /// a link and a row of what needs someone all say it the same way.
@@ -30,16 +37,20 @@ public sealed record Place(
     HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services,
     Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview, Guid? Deployment = null)
 {
-    /// <summary>What a page of lines was asked to show, and which page that is.</summary>
-    private (string Page, LogPlace At)? _asked;
+    /// <summary>What a page of lines or of a database was asked to show, and which page that is.</summary>
+    private (string Page, object At)? _asked;
 
     private string Here => $"{Service ?? Project}/{(Service == null ? $"{ProjectPlace}" : $"{ServicePlace}")}";
 
     /// <summary>What the page in view was asked to show. That is this page's alone, and still there when someone comes back to it.</summary>
-    public LogPlace Log => _asked is var (page, at) && page == Here ? at : new();
+    public LogPlace Log => _asked is var (page, at) && page == Here && at is LogPlace log ? log : new();
+
+    /// <summary>The same for the page of a database.</summary>
+    public DataPlace Data => _asked is var (page, at) && page == Here && at is DataPlace data ? data : new();
 
     /// <summary>The page in view shows this.</summary>
     public Place Ask(LogPlace at) => this with { _asked = at == new LogPlace() ? null : (Here, at) };
+    public Place Open(DataPlace at) => this with { _asked = at == new DataPlace() ? null : (Here, at) };
 
     /// <summary>
     /// One step back: from a deployment to all of them, from a service to its project, from there to every project. Null where
@@ -97,7 +108,7 @@ public sealed record Place(
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
                 var tab = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview);
                 var there = place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
-                return tab == ServicePlace.Logs ? there.Ask(Lines(uri, service: true)) : there;
+                return tab switch { ServicePlace.Logs => there.Ask(Lines(uri, service: true)), ServicePlace.Data => there.Open(Held(uri)), _ => there };
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;
@@ -115,6 +126,13 @@ public sealed record Place(
         if (service && Value(uri, "target") is { } target && (target == "http" || EdgeRequest.Class(target))) return new(q == "" && target != "http" ? target : q, Requests: true, Request: Value(uri, "request"));
         return new(q, LogSpan.Of(Value(uri, "from"), Value(uri, "until")), long.TryParse(Value(uri, "log"), NumberStyles.None, CultureInfo.InvariantCulture, out var line) ? line : null);
     }
+
+    private static DataPlace Held(Uri uri) => Value(uri, "section") switch
+    {
+        "query" => new(DataView.Query),
+        "health" => new(DataView.Health),
+        _ => new(Open: Value(uri, "open")),
+    };
 
     /// <summary>A service's place by the name an address has for it.</summary>
     public static ServicePlace? Named(string? tab) => tab switch
