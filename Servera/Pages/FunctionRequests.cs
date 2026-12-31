@@ -139,6 +139,7 @@ internal sealed partial class FunctionRequests(OpenService open, Action logs) : 
             {
                 var says = Text.Say(LogText.Plain(line.Message), "caption", on: Ground.Pane);
                 (says.FontFamily, says.TextWrapping, says.IsTextSelectionEnabled, says.LineHeight, says.Margin) = (Text.Code, TextWrapping.Wrap, true, says.FontSize + 8, new(12, 0, 12, 0));
+                says.TextHighlighters.Coloured(Syntax.Output(says.Text), Ground.Pane);
                 var row = new Grid { Children = { says } };
                 if (line.Level == "error") row.Children.Add(new Rectangle { Width = 3, Fill = Inks.Of("danger", Ground.Pane), HorizontalAlignment = HorizontalAlignment.Left });
                 all.Children.Add(row);

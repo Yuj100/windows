@@ -235,6 +235,7 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(ServiceVariables))]
 [JsonSerializable(typeof(CronRuns))]
 [JsonSerializable(typeof(FunctionActivity))]
+[JsonSerializable(typeof(FunctionCode))]
 [JsonSerializable(typeof(Deployment))]
 [JsonSerializable(typeof(IReadOnlyList<Deployment>))]
 [JsonSerializable(typeof(IReadOnlyList<DeploymentLine>))]

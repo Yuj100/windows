@@ -1,0 +1,104 @@
+using System.Diagnostics;
+
+namespace Servera.Core.Tests;
+
+/// <summary>What a program printed has the dashboard's own cases (<c>web/src/lib/syntax.test.ts</c>).</summary>
+public class SyntaxTests
+{
+    private static readonly string[] Files = ["a.ts", "a.py", "a.go", "a.php", "a.json", "a.yml", "a.md", "a.css", "a.html", "a.txt", "Makefile"];
+
+    /// <summary>The coloured parts, as kind:text.</summary>
+    private static string[] Said(string text, IReadOnlyList<CodePart> parts) => [.. parts.Select(one => $"{one.Kind.ToString().ToLowerInvariant()}:{text[one.Start..one.End]}")];
+
+    private static string[] Output(string text) => Said(text, Syntax.Output(text));
+
+    private static string[] File(string path, string text) => Said(text, Syntax.File(path, text));
+
+    [Fact]
+    public void ReadsTheJsonInWhatAProgramPrintedAndLeavesTheRest()
+    {
+        Assert.Empty(Output("[INFO] started\n[2026-01-02 10:00] ok"));
+        Assert.Equal(["punct:{", "key:\"sent\"", "punct::", "number:3", "punct:}"], Output("200 OK\n{\n  \"sent\": 3\n}"));
+        Assert.Equal(
+            ["punct:{", "key:\"a\"", "punct::", "punct:[", "number:1", "punct:,", "number:-2.5e3", "punct:,", "literal:true", "punct:],", "key:\"b\"", "punct::", "string:\"x\\\"y\"", "punct:}"],
+            Output("{\"a\": [1, -2.5e3, true], \"b\": \"x\\\"y\"}"));
+        Assert.Equal(["punct:{", "key:\"open\"", "punct::", "string:\"never closed"], Output("{\"open\": \"never closed"));
+        // A line of it that is only text is no JSON, whatever is in it.
+        Assert.Empty(Output("sent 3 mails to \"ada\", all: true"));
+        Assert.Equal(["string:\"a\"", "punct:,"], Output("listening on 8080\r\n  \"a\",\r"));
+    }
+
+    [Fact]
+    public void ReadsThePageAServerAnsweredWith()
+    {
+        Assert.Equal(["key:<p>", "key:<a", "literal:href", "string:'x'", "key:>", "key:</a></p>"], Output("<p>Don't worry, it's <a href='x'>fine</a></p>"));
+        Assert.Equal(["comment:<!doctype html>", "key:<br/>", "comment:<!-- never closed"], Output("<!doctype html>\n<br/><!-- never closed"));
+        Assert.Empty(Output("<3 from the build"));
+    }
+
+    [Fact]
+    public void ReadsAFileOfAFunction()
+    {
+        Assert.Equal(
+            ["comment:// hi", "key:export", "key:default", "key:async", "literal:Request", "literal:Promise", "literal:Response", "key:const", "string:`a\n${b}`", "number:0x1F", "number:null", "comment:/* never closed"],
+            File("lib/index.ts", "// hi\nexport default { async fetch(req: Request): Promise<Response> { const a = `a\n${b}` + 0x1F ?? null /* never closed"));
+        // What stands after a dot is a property, but a string and a comment go before all of it.
+        Assert.Equal(["string:\"http://x\"", "string:'a // b'"], File("a.js", "process.env.DATABASE_URL ?? \"http://x\" + 'a // b'"));
+        Assert.Equal(["key:def", "string:f\"\"\"a\n\"b\" \"\"\"", "number:None", "comment:# x"], File("main.py", "def handler(request): f\"\"\"a\n\"b\" \"\"\" None # x"));
+        Assert.Equal(["key:package", "key:func", "literal:Handle", "string:'a'", "number:nil"], File("main.go", "package main\nfunc Handle(w http.ResponseWriter) 'a' nil"));
+        Assert.Equal(["key:echo", "string:'a'", "comment:# x"], File("index.php", "<?php echo $_GET['a']; # x"));
+        Assert.Equal(["key:\"name\"", "string:\"a\"", "key:\"n\"", "number:-1.5", "number:true"], File("package.json", "{\"name\" : \"a\", \"n\": -1.5, \"on\" true}".Replace("\"on\" ", "")));
+        Assert.Equal(["key:on", "key:  - uses", "string:\"a\"", "comment:# x", "number:yes"], File("a.yaml", "on:\n  - uses: \"a\" # x\n  yes"));
+        Assert.Equal(["heading:## Title", "string:`a`"], File("README.md", "## Title\n- `a` b # c"));
+        Assert.Equal(["key:color", "number:#fff", "key:margin", "comment:/* x */"], File("a.css", "a { color: #fff; margin : 0px /* x */ }"));
+        Assert.Equal(["key:<b>", "key:</b>"], File("a.html", "<b>x</b>"));
+        Assert.Equal((0, 0), (File("notes.txt", "const a = 1").Length, File("Makefile", "const a = 1").Length));
+    }
+
+    [Fact]
+    public void KnowsAFileByWhatItsNameEndsWith()
+    {
+        Assert.NotEmpty(Syntax.File("src/INDEX.TS", "const a = 1;"));
+        Assert.Empty(Syntax.File("LICENSE", "const a = 1;"));
+        Assert.Empty(Syntax.File("notes.txt", "const a = 1;"));
+    }
+
+    [Fact]
+    public void EveryPartIsInTheTextAndAfterTheOneBeforeIt()
+    {
+        const string all = "node a.js # note\n{\"a\": [1, -2.5e3, true], \"b\": \"x\\\"y\n<a href=\"x\">text</a><!-- note\n'''a\n/* b */ `c` # d\n  \"x\": 1,\r\n}\n…, \"name\": \"👩‍👩‍👧\" }";
+        for (var i = 0; i < all.Length; i++)
+        {
+            // Cut anywhere, as it is while it is written.
+            var text = all[i..Math.Min(all.Length, i + 60)];
+            foreach (var parts in Files.Select(path => Syntax.File(path, text)).Append(Syntax.Output(text)))
+            {
+                var at = 0;
+                foreach (var one in parts)
+                {
+                    Assert.True(one.Start >= at && one.Length > 0 && one.End <= text.Length, text);
+                    at = one.End;
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ReadsLongTextQuicklyAndLeavesWhatIsLongerStill()
+    {
+        var time = Stopwatch.StartNew();
+        foreach (var one in new[] { "a", " ", "a ", "\"", "'", "\\", "1", "-", "- ", "=", "<", "<!--", "/", "/*", ":", "[", "{", "#", "`", "\r", "\n", " \n", "\"a\" ", "a\n", "a:", "_", "0_" })
+        {
+            var text = string.Concat(Enumerable.Repeat(one, 50_000 / one.Length));
+            foreach (var path in Files)
+            {
+                Syntax.File(path, text);
+                Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), $"{path}: {one}");
+            }
+            Syntax.Output(text);
+            Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), one);
+        }
+        var longer = string.Concat(Enumerable.Repeat("{\"a\":1}", 10_000));
+        Assert.Equal((0, 0), (Syntax.Output(longer).Count, Syntax.File("a.json", longer).Count));
+    }
+}

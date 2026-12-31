@@ -159,13 +159,16 @@ few thousand, which is all the edges remember. New ones are asked for every thre
   lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
   arrows by where they stand, Enter opens.
 - **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
-  Overview, Deployments and Logs are here; the other words lead to an `EmptyPage` until their pages are.
+  Overview, Code, Deployments and Logs are here; the other words lead to an `EmptyPage` until their pages are.
 - **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
   one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
   `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go. A canvas never lets go of the
   panel it stood in either, so it stands there alone. The lines of a service and of a project are one page
   (`Servera/Pages/LogsPage.cs`), and what a service is asked another (`RequestsPage.cs`). What both have, the search, the open one at
   the side and what is said when there is nothing, is `LinesPage.cs`.
+- **The code of a function** (`Servera/Pages/CodePage.cs`) is only read until someone can sign in, so it is text and no editor yet
+  (`Servera/Look/CodeView.cs`). The text runs through linked pages and is marked as one; only the pages near the view are painted,
+  or a file of half a megabyte takes 600 MB. Its colours (`Servera.Core/Syntax.cs`) are the ones of JSON and XML in a log, too.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:
@@ -311,7 +314,7 @@ half a minute and writes down how long the frames took. Measure a release build:
 
 1. **The frame, on the demo:** a window with the bar, the projects, a project's map, the pages of a service, light and
    dark. By one person, in parts: the map, the bar, the projects, a service's overview, its
-   deployments and the logs are here, the other pages follow.
+   code, its deployments and the logs are here, the other pages follow.
 2. **A real installation:** signing in, several installations, live changes, redeploy and rollback, logs, variables,
    settings with their changes.
 3. **What a PC adds:** the tray and its toasts, `servera:` links, several windows, dropping a folder.

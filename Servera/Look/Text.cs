@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Servera.Core;
 using Windows.UI.Text;
@@ -42,6 +43,30 @@ internal static partial class Text
 
     /// <summary>What a program printed, letter under letter. Windows has both.</summary>
     public static FontFamily Code { get; } = new("Cascadia Mono, Consolas");
+
+    /// <summary>Without one of its own, what Windows marks has a yellow ground.</summary>
+    private static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
+
+    /// <summary>Code in its colours; what no part names keeps the text's own.</summary>
+    public static void Coloured(this IList<TextHighlighter> marks, IReadOnlyList<CodePart> parts, Ground on = Ground.Page)
+    {
+        marks.Clear();
+        foreach (var some in parts.GroupBy(one => Ink(one.Kind)))
+        {
+            var mark = new TextHighlighter { Foreground = Inks.Of(some.Key, on), Background = Clear };
+            foreach (var one in some) mark.Ranges.Add(new() { StartIndex = one.Start, Length = one.Length });
+            marks.Add(mark);
+        }
+
+        static string Ink(CodeKind kind) => kind switch
+        {
+            CodeKind.Key => "syntax-type",
+            CodeKind.String => "syntax-string",
+            CodeKind.Number => "syntax-number",
+            CodeKind.Literal or CodeKind.Heading => "syntax-literal",
+            _ => "fg-subtle",
+        };
+    }
 
     /// <summary>A number that changes: its digits have one width.</summary>
     public static TextBlock Digits(this TextBlock text)

@@ -98,6 +98,7 @@ internal sealed partial class ServiceRuns(OpenService open) : ServicePart
         head.Children.Add(copy);
         var lines = Text.Say(text.TrimEnd(), "caption", on: Ground.Pane);
         (lines.FontFamily, lines.TextWrapping, lines.IsTextSelectionEnabled, lines.LineHeight, lines.Margin) = (Text.Code, TextWrapping.Wrap, true, lines.FontSize + 8, new(0, 0, 12, 0));
+        lines.TextHighlighters.Coloured(Syntax.Output(lines.Text), Ground.Pane);
         // Its end is what says how it went.
         var way = new ScrollViewer { Content = lines, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
         way.Loaded += (_, _) => way.ChangeView(null, way.ScrollableHeight, null, disableAnimation: true);

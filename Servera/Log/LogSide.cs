@@ -91,6 +91,7 @@ internal abstract partial class LogSide : UserControl
     {
         var says = Text.Say(text, "caption", on: On);
         (says.FontFamily, says.TextWrapping, says.IsTextSelectionEnabled, says.LineHeight, says.VerticalAlignment) = (Text.Code, TextWrapping.Wrap, true, 20, VerticalAlignment.Top);
+        says.TextHighlighters.Coloured(Syntax.Output(text), On);
         return says;
     }
 

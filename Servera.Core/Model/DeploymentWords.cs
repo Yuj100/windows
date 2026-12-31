@@ -122,50 +122,22 @@ public static partial class DeploymentWords
             return OfItself(of.Trigger) || verb == null ? Upper(Began(of.Trigger)) : verb;
         }
 
-        private string? Repo => Some(of.Source?.Repo) ?? Some(of.Config?.Source?.Repo);
+        private Repository? Repo => Repository.Of(Some(of.Source?.Repo) ?? of.Config?.Source?.Repo);
 
         public string? Branch => Some(of.Source?.Branch) ?? Some(of.Config?.Source?.Branch);
 
-        /// <summary>"acme/storefront" where the repository is GitHub's.</summary>
-        private string? GitHub => of.Repo is { } repo && OnGitHub().IsMatch(repo) ? Bare(repo).Replace("https://github.com/", "") : null;
-
-        /// <summary>Which kind of server the repository is on, where its address says so.</summary>
-        private string? Provider
-        {
-            get
-            {
-                if (of.GitHub != null) return "github";
-                // Only what a browser opens: an address comes from whoever set up the service.
-                if (!Uri.TryCreate(of.Repo, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) return null;
-                if (uri.Host == "codeberg.org") return "forgejo";
-                var names = uri.Host.Split('.', '-');
-                return new[] { "gitlab", "forgejo", "gitea" }.FirstOrDefault(names.Contains);
-            }
-        }
-
         /// <summary>Where its commit can be read, on servers whose address says which kind they are.</summary>
-        public Uri? CommitUrl => of.Commit is not { } commit || of.Repo is not { } repo ? null : of.Provider switch
-        {
-            "github" => Link($"https://github.com/{of.GitHub}/commit/{commit}"),
-            "gitlab" => Link($"{Bare(repo)}/-/commit/{commit}"),
-            "gitea" or "forgejo" => Link($"{Bare(repo)}/commit/{commit}"),
-            _ => null,
-        };
+        public Uri? CommitUrl => of.Commit is { } commit ? of.Repo?.Commit(commit) : null;
 
         /// <summary>Where the checks of its commit are.</summary>
-        public Uri? ChecksUrl => of.CommitUrl is { } commit ? of.Provider switch
-        {
-            "github" => Link($"{commit}/checks"),
-            "gitlab" => Link($"{commit}/pipelines"),
-            _ => commit,
-        } : null;
+        public Uri? ChecksUrl => of.Commit is { } commit ? of.Repo?.Checks(commit) : null;
 
         /// <summary>Whose commit it is and where, where the line beside it says who deployed it.</summary>
         public string CommitHint
         {
             get
             {
-                var place = Scheme().Replace(of.GitHub ?? of.Repo ?? "", "");
+                var place = of.Repo?.Name ?? "";
                 return of.Trigger != "push" && Some(of.Source?.AuthorName) is { } author ? $"{place}, by {author}" : place;
             }
         }
@@ -306,18 +278,8 @@ public static partial class DeploymentWords
         _ => trigger ?? "",
     };
 
-    private static string Bare(string repo) => repo.EndsWith(".git", StringComparison.Ordinal) ? repo[..^4] : repo;
-
-    private static Uri? Link(string address) => Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri : null;
-
     [GeneratedRegex(@"^Uploaded\b|^\d+ files changed\z|^(\S+|.+\.\w+) (changed|added|deleted)\z")]
     private static partial Regex FilesChanged();
-
-    [GeneratedRegex(@"github\.com|^[\w.-]+/[\w.-]+\z")]
-    private static partial Regex OnGitHub();
-
-    [GeneratedRegex("^https?://")]
-    private static partial Regex Scheme();
 
     [GeneratedRegex(@"\s*[\r\n]+\s*")]
     private static partial Regex Breaks();

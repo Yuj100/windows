@@ -48,17 +48,22 @@ internal sealed partial class ProjectPage : UserControl
     /// <summary>The keys lead to the search of the page in view.</summary>
     public void Search()
     {
-        if (InView is DeploymentPage deployment) deployment.Search(); else if (InView is LinesPage lines) lines.Search();
+        switch (InView)
+        {
+            case DeploymentPage deployment: deployment.Search(); break;
+            case LinesPage lines: lines.Search(); break;
+            case CodePage code: code.Search(); break;
+        }
     }
 
     /// <summary>What is marked or open in the page in view is let go before the page is left.</summary>
     /// <returns>Whether there was any of it.</returns>
-    public bool LetGo() => InView switch { DeploymentPage deployment => deployment.LetGo(), LinesPage lines => lines.LetGo(), _ => false };
+    public bool LetGo() => InView switch { DeploymentPage deployment => deployment.LetGo(), LinesPage lines => lines.LetGo(), CodePage code => code.LetGo(), _ => false };
 
     /// <summary>What is in view is asked for once more.</summary>
     public void Refresh()
     {
-        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), _ => Task.CompletedTask };
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), _ => Task.CompletedTask };
     }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
@@ -134,6 +139,12 @@ internal sealed partial class ProjectPage : UserControl
             lines.Show(log);
             await Task.WhenAny(lines.There, Task.Delay(200));
             return lines;
+        }
+        if (at == ServicePlace.Code)
+        {
+            var code = new CodePage(new(_installation, _project, item));
+            await Task.WhenAny(code.Load(), Task.Delay(200));
+            return code;
         }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());
