@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Servera.Core.Backups;
 using Servera.Core.Data;
+using Servera.Core.Variables;
 
 namespace Servera.Core.Model;
 
@@ -255,4 +256,7 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(RecoveryState))]
 [JsonSerializable(typeof(IReadOnlyList<RestoreTest>))]
 [JsonSerializable(typeof(IReadOnlyList<BackupServer>))]
+[JsonSerializable(typeof(WaitingVariables))]
+[JsonSerializable(typeof(References))]
+[JsonSerializable(typeof(DeletedThings))]
 public sealed partial class Answers : JsonSerializerContext;

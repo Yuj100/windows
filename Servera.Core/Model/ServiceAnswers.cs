@@ -34,9 +34,6 @@ public sealed record HttpPoint(DateTimeOffset Ts, double Requests);
 /// <summary>A way in for what is not HTTP: <c>GET /services/{id}/tcp-proxies</c>.</summary>
 public sealed record TcpProxy(string Domain, int PublicPort, int ApplicationPort);
 
-/// <summary>What its variables come to: <c>GET /services/{id}/variables</c>.</summary>
-public sealed record ServiceVariables(IReadOnlyDictionary<string, string>? Resolved);
-
 /// <summary>The runs of a scheduled job, the newest first: <c>GET /services/{id}/cron-runs</c>.</summary>
 public sealed record CronRuns(IReadOnlyList<CronRun>? Runs, DateTimeOffset? NextRunAt);
 

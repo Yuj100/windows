@@ -5,7 +5,8 @@ using Windows.Foundation;
 namespace Servera.Look;
 
 /// <summary>Things beside each other, going on under each other where the line ends.</summary>
-internal sealed partial class FlowRow(double spacing = 0, double lines = 0) : Panel
+/// <param name="before">More room before one of them, where it does not begin a line.</param>
+internal sealed partial class FlowRow(double spacing = 0, double lines = 0, Func<UIElement, double>? before = null) : Panel
 {
     protected override Size MeasureOverride(Size available)
     {
@@ -26,6 +27,7 @@ internal sealed partial class FlowRow(double spacing = 0, double lines = 0) : Pa
         for (var i = 0; i < places.Length; i++)
         {
             var size = Children[i].DesiredSize;
+            if (x > 0) x += before?.Invoke(Children[i]) ?? 0;
             // Its own width comes back rounded to the pixel: less than that is no reason for another line.
             if (x > 0 && x + size.Width > width + 1) (x, y, tall) = (0, y + tall + lines, 0);
             places[i] = new(x, y);

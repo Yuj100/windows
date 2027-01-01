@@ -9,9 +9,11 @@ public sealed record LogBar(DateTimeOffset At, int Total, int Errors);
 /// <summary>An answer that is none.</summary>
 /// <param name="says">The installation's own words, or that nobody answered.</param>
 /// <param name="refused">It answered, and what was asked for is at fault.</param>
-public sealed class LogUnread(string says, bool refused = false) : Exception(says)
+/// <param name="forbidden">This person may not know it.</param>
+public sealed class LogUnread(string says, bool refused = false, bool forbidden = false) : Exception(says)
 {
     public bool Refused => refused;
+    public bool Forbidden => forbidden;
 }
 
 /// <summary>Where lines come from.</summary>
@@ -74,7 +76,7 @@ public sealed class LogSource(HttpClient http, Guid project, Guid? environment, 
             using var said = await JsonDocument.ParseAsync(await answer.Content.ReadAsStreamAsync(stop), cancellationToken: stop);
             if (answer.IsSuccessStatusCode) return read(said.RootElement);
             var why = said.RootElement.ValueKind == JsonValueKind.Object && said.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String ? error.GetString()! : Away;
-            throw new LogUnread(why, (int)answer.StatusCode is >= 400 and < 500);
+            throw new LogUnread(why, (int)answer.StatusCode is >= 400 and < 500, answer.StatusCode == HttpStatusCode.Forbidden);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is HttpRequestException or JsonException or IOException or OperationCanceledException or KeyNotFoundException or InvalidOperationException or FormatException) { throw new LogUnread(Away); }

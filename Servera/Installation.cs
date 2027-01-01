@@ -6,6 +6,7 @@ using Servera.Core.Data;
 using Servera.Core.Log;
 using Servera.Core.Map;
 using Servera.Core.Model;
+using Servera.Core.Variables;
 
 namespace Servera;
 
@@ -85,6 +86,9 @@ internal sealed class Installation
 
     /// <summary>What is kept of a database, and how.</summary>
     public BackupSource Backups(Guid service, Guid? environment) => new(_http, service, environment);
+
+    /// <summary>What a service is told when it starts.</summary>
+    public VariableSource Variables(Guid project, Guid service, Guid? environment) => new(_http, project, service, environment);
 
     /// <summary>Its address in the dashboard.</summary>
     public Uri Address => Demo.Address;

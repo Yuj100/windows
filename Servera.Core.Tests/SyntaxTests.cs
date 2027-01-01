@@ -36,6 +36,45 @@ public class SyntaxTests
         Assert.Empty(Output("<3 from the build"));
     }
 
+    private static string[] Value(string text) => Said(text, Syntax.Value(text));
+
+    [Fact]
+    public void TellsWhatOneValueIs()
+    {
+        Assert.Equal(["punct:{", "key:\"job\"", "punct::", "string:\"x\"", "punct:}"], Value("{\"job\": \"x\"}"));
+        Assert.Equal(["key:<a", "literal:b", "string:\"c\"", "key:/>"], Value("<a b=\"c\"/>"));
+        Assert.Equal(["number:42"], Value(" 42 "));
+        Assert.Equal(["number:-4.5"], Value("-4.5"));
+        Assert.Equal(["literal:True"], Value("\nTrue"));
+        foreach (var text in new[] { "just some text", "", "  ", "1.2.3", "trueish", "a b://c", "x://a b" }) Assert.Empty(Value(text));
+        Assert.Equal(["key:https", "punct:://", "punct:?", "literal:q", "punct:=", "punct:&", "literal:r", "punct:=", "comment:#top"], Value("https://host/jobs?q=1&r=#top"));
+        Assert.Equal(["key:postgresql", "punct:://", "punct::", "number:5432"], Value("postgresql://app:pw@db:5432/app"));
+        Assert.Equal(["key:redis", "punct:://", "punct::", "number:6379"], Value(" redis://:1@db:6379 "));
+        Assert.Equal(["key:x", "punct:://"], Value("x://db:80a"));
+        foreach (var part in new[] { "a", ":", ":1", "/", "?", "&x", "#", "1", "-", "[", "{" })
+        {
+            var watch = Stopwatch.StartNew();
+            Syntax.Value("x://" + string.Concat(Enumerable.Repeat(part, 50_000 / part.Length)) + " x");
+            Syntax.Value(string.Concat(Enumerable.Repeat(part, 50_000 / part.Length)));
+            Assert.True(watch.ElapsedMilliseconds < 2000, part);
+        }
+    }
+
+    [Fact]
+    public void ALongValueGoesOnBetweenItsPartsInItsColours()
+    {
+        static string Broken(string text) => Syntax.Breaking(text, []).Text.Replace('\u200B', '|');
+        Assert.Equal(["postgres://|user:|pw@|host:|5432/|db?|sslmode=|disable&|a=|b-|c", "a--|b", "x=", "https://|${{HOST}}/|a,|b", ""],
+            new[] { "postgres://user:pw@host:5432/db?sslmode=disable&a=b-c", "a--b", "x=", "https://${{HOST}}/a,b", "" }.Select(Broken));
+        Assert.Equal(1001, Syntax.Breaking(new string('/', 1000) + "a", []).Text.Length);
+        foreach (var text in new[] { "https://host:80/jobs?q=1&r=2#a/b", "{\"a/b\": \"c:d\", \"e\": 1}", "-5", "a/b" })
+        {
+            var parts = Syntax.Value(text);
+            var (broken, moved) = Syntax.Breaking(text, parts);
+            Assert.Equal(Said(text, parts), Said(broken, moved).Select(one => one.Replace("\u200B", "")));
+        }
+    }
+
     [Fact]
     public void ReadsAFileOfAFunction()
     {

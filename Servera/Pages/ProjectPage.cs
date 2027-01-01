@@ -54,6 +54,7 @@ internal sealed partial class ProjectPage : UserControl
             case LinesPage lines: lines.Search(); break;
             case CodePage code: code.Search(); break;
             case DataPage data: data.Search(); break;
+            case VariablesPage variables: variables.Search(); break;
         }
     }
 
@@ -64,7 +65,7 @@ internal sealed partial class ProjectPage : UserControl
     /// <summary>What is in view is asked for once more.</summary>
     public void Refresh()
     {
-        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), BackupsPage kept => kept.Load(), _ => Task.CompletedTask };
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), BackupsPage kept => kept.Load(), VariablesPage variables => variables.Load(), _ => Task.CompletedTask };
     }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
@@ -163,6 +164,12 @@ internal sealed partial class ProjectPage : UserControl
             var kept = new BackupsPage(new(_installation, _project, item));
             await Task.WhenAny(kept.Load(), Task.Delay(200));
             return kept;
+        }
+        if (at == ServicePlace.Variables)
+        {
+            var variables = new VariablesPage(new(_installation, _project, item));
+            await Task.WhenAny(variables.Load(), Task.Delay(200));
+            return variables;
         }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());

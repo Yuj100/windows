@@ -38,6 +38,43 @@ public static partial class Syntax
         return all;
     }
 
+    /// <summary>One value: an address, a number, JSON or XML, or only text. Read as the Mac app does (<c>Syntax.swift</c>).</summary>
+    public static IReadOnlyList<CodePart> Value(string text)
+    {
+        if (text.Length > Most) return [];
+        if (LooksJson().IsMatch(text)) return Read(text, 0, text.Length, Json(), JsonKinds);
+        if (LooksXml().IsMatch(text)) return Read(text, 0, text.Length, Xml(), XmlKinds);
+        var inner = text.Trim();
+        var start = text.IndexOf(inner, StringComparison.Ordinal);
+        if (OnlyNumber().IsMatch(inner)) return [new(start, inner.Length, CodeKind.Number)];
+        if (OnlyLiteral().IsMatch(inner)) return [new(start, inner.Length, CodeKind.Literal)];
+        if (Address().Match(text, start, inner.Length) is not { Success: true } address) return [];
+        var all = new List<CodePart>();
+        Add(address.Groups[1], CodeKind.Key);
+        Add(address.Groups[2], CodeKind.Punct);
+        Add(address.Groups[3], CodeKind.Punct);
+        Add(address.Groups[4], CodeKind.Number);
+        if (address.Groups[5] is { Length: > 0 } query) all.AddRange(Read(text, query.Index, query.Index + query.Length, Query(), QueryKinds));
+        Add(address.Groups[6], CodeKind.Comment);
+        return all;
+
+        void Add(Group part, CodeKind kind) { if (part.Length > 0) all.Add(new(part.Index, part.Length, kind)); }
+    }
+
+    /// <summary>
+    /// A value that may go on in the next line between its parts, and within one only where that is longer than a line. Its colours
+    /// go with it. It is never copied like this.
+    /// </summary>
+    public static (string Text, IReadOnlyList<CodePart> Parts) Breaking(string text, IReadOnlyList<CodePart> parts)
+    {
+        int[] breaks = text.Length > 1000 ? [] : [.. Ends().Matches(text).Select(one => one.Index + 1)];
+        return (string.Concat(breaks.Prepend(0).Zip(breaks.Append(text.Length), (from, to) => text[from..to] + (to < text.Length ? "\u200B" : ""))),
+            [.. parts.Select(one => one with { Start = one.Start + Before(one.Start), Length = one.Length + Before(one.End - 1) - Before(one.Start) })]);
+
+        int Before(int at) => breaks.Count(one => one <= at);
+    }
+
+    private static readonly CodeKind[] QueryKinds = [CodeKind.Literal, CodeKind.Punct];
     private static readonly CodeKind[] JsonKinds = [CodeKind.Key, CodeKind.String, CodeKind.Number, CodeKind.Literal, CodeKind.Punct];
     private static readonly CodeKind[] XmlKinds = [CodeKind.Comment, CodeKind.Comment, CodeKind.Key, CodeKind.Literal, CodeKind.String];
 
@@ -78,4 +115,20 @@ public static partial class Syntax
 
     [GeneratedRegex("""(<!--[\s\S]*?(?:-->|\z))|(<[?!][^>]*>?)|(</?[A-Za-z0-9_:.-]+|/?>)|((?<![A-Za-z0-9_:.-])(?>[A-Za-z0-9_:.-]+)(?==["']))|((?<==)(?:"[^"<>]*"|'[^'<>]*'))""")]
     private static partial Regex Xml();
+
+    [GeneratedRegex(@"\A-?[0-9]+(?:\.[0-9]+)?\z")]
+    private static partial Regex OnlyNumber();
+
+    [GeneratedRegex(@"\A(?:true|false|null)\z", RegexOptions.IgnoreCase)]
+    private static partial Regex OnlyLiteral();
+
+    [GeneratedRegex(@"\A([a-z](?>[a-z0-9+.-]*))(://)[^/?#\s]*?(?:(:)([0-9]+))?(?:[/][^?#\s]*)?(\?[^#\s]*)?(#\S*)?\z", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    [GeneratedRegex(@"(?<=[?&])([^?&=]+)(?==)|([?&=])")]
+    private static partial Regex Query();
+
+    /// <summary>The end of a part: what separates it from the next.</summary>
+    [GeneratedRegex(@"[/@:?&=,\-](?=[^/@:?&=,\-])")]
+    private static partial Regex Ends();
 }

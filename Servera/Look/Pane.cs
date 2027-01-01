@@ -124,3 +124,33 @@ internal sealed partial class Row : UserControl
         return text;
     }
 }
+
+/// <summary>A row of a pane that does something, in quiet words with a sign before them.</summary>
+internal sealed partial class ActionRow : UserControl
+{
+    private readonly Button _button;
+
+    public ActionRow(string title, string icon, Action act)
+    {
+        var text = Text.Say(title, "body", "fg-muted", FontWeights.Medium, Ground.Pane);
+        Grid.SetColumn(text, 1);
+        _button = new Button
+        {
+            Style = (Style)Application.Current.Resources["Row"],
+            Background = Inks.Of("surface-2", Ground.Pane),
+            Content = new Grid
+            {
+                MinHeight = Row.Tall,
+                Padding = new(20, 10, 20, 10),
+                ColumnSpacing = 16,
+                ColumnDefinitions = { new() { Width = new(20) }, new() { Width = new(1, GridUnitType.Star) } },
+                Children = { Icons.Drawn(icon, 20, Inks.Of("fg-muted", Ground.Pane)), text },
+            },
+        }.Named(title);
+        _button.Click += (_, _) => act();
+        (Content, IsTabStop) = (_button, false);
+    }
+
+    /// <summary>What a screen reader says for it, where its title does not say what it does.</summary>
+    public string Said { set => _button.Named(value); }
+}
