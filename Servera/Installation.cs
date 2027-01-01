@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Servera.Core.Backups;
 using Servera.Core.Data;
 using Servera.Core.Log;
 using Servera.Core.Map;
@@ -81,6 +82,9 @@ internal sealed class Installation
 
     /// <summary>What a database holds.</summary>
     public DataSource Data(Guid service, Guid? environment) => new(_http, service, environment);
+
+    /// <summary>What is kept of a database, and how.</summary>
+    public BackupSource Backups(Guid service, Guid? environment) => new(_http, service, environment);
 
     /// <summary>Its address in the dashboard.</summary>
     public Uri Address => Demo.Address;

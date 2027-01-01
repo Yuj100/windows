@@ -64,7 +64,7 @@ internal sealed partial class ProjectPage : UserControl
     /// <summary>What is in view is asked for once more.</summary>
     public void Refresh()
     {
-        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), _ => Task.CompletedTask };
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), BackupsPage kept => kept.Load(), _ => Task.CompletedTask };
     }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
@@ -157,6 +157,12 @@ internal sealed partial class ProjectPage : UserControl
             var data = new DataPage(new(_installation, _project, item), _route, held);
             await Task.WhenAny(data.Load(), Task.Delay(200));
             return data;
+        }
+        if (at == ServicePlace.Backups)
+        {
+            var kept = new BackupsPage(new(_installation, _project, item));
+            await Task.WhenAny(kept.Load(), Task.Delay(200));
+            return kept;
         }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());

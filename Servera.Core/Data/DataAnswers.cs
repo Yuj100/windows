@@ -67,7 +67,8 @@ public sealed record KeyDetail(string Type, long Ttl, long Size, long Memory, bo
 /// <summary>What of <c>GET /services/{id}</c> tells what a database speaks.</summary>
 public sealed record DataService(DataEngine? Database = null);
 
-public sealed record DataEngine(string Engine)
+/// <param name="PointInTimeRecovery">It can go back to any second.</param>
+public sealed record DataEngine(string Engine, bool? PointInTimeRecovery = null)
 {
     /// <summary>What a template's database speaks, so that its page need not wait to be told.</summary>
     public static string? Of(string? template)

@@ -10,11 +10,12 @@ namespace Servera.Core.Model;
 /// <param name="Changes">What it changed against the one before it. The first one has none.</param>
 /// <param name="Check">What was seen when its pages were opened beside those of the version before.</param>
 /// <param name="Config">The settings it was deployed with.</param>
+/// <param name="NodeId">The server it is on.</param>
 public sealed record Deployment(
     Guid Id, string Status, DateTimeOffset CreatedAt, string? StatusDetail = null, string? Trigger = null, Guid? TriggeredBy = null,
     DeploymentSource? Source = null, string? Image = null, string? ChangeMessage = null, DeploymentChanges? Changes = null, DeploymentCheck? Check = null,
     ServiceConfig? Config = null, DateTimeOffset? UpdatedAt = null, DateTimeOffset? BuildStartedAt = null, DateTimeOffset? BuildFinishedAt = null,
-    DateTimeOffset? StartedAt = null, DateTimeOffset? FinishedAt = null, DateTimeOffset? LiveAt = null)
+    DateTimeOffset? StartedAt = null, DateTimeOffset? FinishedAt = null, DateTimeOffset? LiveAt = null, Guid? NodeId = null)
 {
     /// <summary>It is on its way.</summary>
     [JsonIgnore]

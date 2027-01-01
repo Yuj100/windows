@@ -113,17 +113,21 @@ public static class Format
     /// <summary>"16 Dec 2026, 11:40:25".</summary>
     public static string DateTime(DateTimeOffset at) => $"{Date(at)}, {Time(at)}";
 
+    /// <summary>A day inside a sentence: "today", "yesterday", "12 December", and with its year when that is another one.</summary>
+    public static string DayInWords(DateTimeOffset at, DateTimeOffset now)
+    {
+        System.DateTime then = at.LocalDateTime.Date, today = now.LocalDateTime.Date;
+        return then == today ? "today" : then == today.AddDays(-1) ? "yesterday" : then.ToString(then.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>
     /// When something happened, after what happened: "at 14:02", "yesterday around 14:02", "on 12 December at 14:02". A line
     /// never breaks before the time.
     /// </summary>
     public static string At(DateTimeOffset at, DateTimeOffset now, bool about = false)
     {
-        System.DateTime then = at.LocalDateTime, today = now.LocalDateTime.Date;
         var clock = $"{(about ? "around" : "at")}\u00A0{Clock(at)}";
-        if (then.Date == today) return clock;
-        if (then.Date == today.AddDays(-1)) return $"yesterday {clock}";
-        return $"on {then.ToString(then.Year == today.Year ? "d MMMM" : "d MMMM yyyy", CultureInfo.InvariantCulture)} {clock}";
+        return DayInWords(at, now) switch { "today" => clock, "yesterday" => $"yesterday {clock}", var day => $"on {day} {clock}" };
     }
 
     /// <summary>One decimal below ten, and none that is a zero.</summary>

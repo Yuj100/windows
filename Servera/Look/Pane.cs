@@ -11,15 +11,20 @@ namespace Servera.Look;
 /// <summary>One grey ground with rows, a hairline between them.</summary>
 internal sealed partial class Pane : StackPanel
 {
-    public Pane(params IEnumerable<UIElement> rows)
+    private readonly Ground _on;
+
+    public Pane(params IEnumerable<UIElement> rows) : this(Ground.Pane, rows) { }
+
+    /// <param name="on">Its own ground: another one where it lies over the page.</param>
+    public Pane(Ground on, params IEnumerable<UIElement> rows)
     {
-        (Background, CornerRadius) = (Inks.Of("pane"), new(DesignTokens.Corner("card")));
+        (_on, Background, CornerRadius) = (on, Inks.Of("pane", on), new(DesignTokens.Corner("card")));
         foreach (var row in rows) Add(row);
     }
 
     public void Add(UIElement row)
     {
-        if (Children.Count > 0) Children.Add(Parts.Hairline(Ground.Pane));
+        if (Children.Count > 0) Children.Add(Parts.Hairline(_on));
         Children.Add(row);
     }
 }
@@ -43,8 +48,9 @@ internal sealed partial class Row : UserControl
     /// <param name="turned">It was folded out, or in again.</param>
     /// <param name="aligned">Its value ends where those of rows with an arrow end.</param>
     /// <param name="before">In quiet words before what it is.</param>
+    /// <param name="ink">That of the note, where it is neither quiet nor bad.</param>
     public Row(string title, FrameworkElement? lead = null, string? note = null, bool bad = false, string? value = null, Action? open = null,
-        Func<UIElement>? folds = null, bool folded = false, Action<bool>? turned = null, bool aligned = false, string? before = null)
+        Func<UIElement>? folds = null, bool folded = false, Action<bool>? turned = null, bool aligned = false, string? before = null, string? ink = null)
     {
         var line = new Grid { MinHeight = Tall, Padding = new(20, 10, 20, 10), ColumnSpacing = 16 };
         if (lead != null) Put(lead, GridLength.Auto);
@@ -53,7 +59,7 @@ internal sealed partial class Row : UserControl
         _title = (Run)says.Inlines[^1];
         if (before != null) says.Inlines.Insert(0, new Run { Text = $"{before} ", FontWeight = FontWeights.Normal, Foreground = Inks.Of("fg-muted", Ground.Pane) });
         words.Children.Add(says);
-        if (note != null) words.Children.Add(Wrapped(Text.Say(note, "caption", bad ? "danger" : "fg-muted", on: Ground.Pane)));
+        if (note != null) words.Children.Add(Wrapped(Text.Say(note, "caption", ink ?? (bad ? "danger" : "fg-muted"), on: Ground.Pane)));
         Put(words, new(1, GridUnitType.Star));
         if (value != null) Put(_value = Text.Say(value, "body", "fg-muted", on: Ground.Pane).Digits(), GridLength.Auto);
         var turn = new RotateTransform();
@@ -99,13 +105,13 @@ internal sealed partial class Row : UserControl
     public static FrameworkElement NoDot() => new Border { Width = 8 };
 
     /// <summary>More of the same.</summary>
-    public static Button More(string title, Action show, bool dots = false)
+    public static Button More(string title, Action show, bool dots = false, Ground on = Ground.Pane)
     {
-        var text = Text.Say(title, "body", dots ? "fg-muted" : "fg", FontWeights.Medium, Ground.Pane);
+        var text = Text.Say(title, "body", dots ? "fg-muted" : "fg", FontWeights.Medium, on);
         var button = new Button
         {
             Style = (Style)Application.Current.Resources["Row"],
-            Background = Inks.Of("surface-2", Ground.Pane),
+            Background = Inks.Of("surface-2", on),
             Content = new Grid { MinHeight = Tall, Padding = new(dots ? 44 : 20, 10, 20, 10), Children = { text } },
         }.Named(title);
         button.Click += (_, _) => show();

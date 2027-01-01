@@ -61,6 +61,28 @@ public static class Schedule
         return weekdays.Any && days.Only is { } day ? $"on day {day} of the month {at}" : itself;
     }
 
+    /// <summary>When it runs next, by UTC; null when that is never, or not known here ("@every 90m").</summary>
+    public static DateTimeOffset? Next(string schedule, DateTimeOffset after)
+    {
+        if (Read(schedule.Trim()) is not [var minutes, var hours, var days, var months, var weekdays]) return null;
+        var first = new DateTimeOffset(after.UtcDateTime.Date, TimeSpan.Zero);
+        // The rarest day there is, a 29 February on a weekday, comes back within 28 years.
+        for (var day = first; day < first.AddYears(29); day = day.AddDays(1))
+        {
+            bool date = days.At.Contains(day.Day), weekday = weekdays.At.Contains((int)day.DayOfWeek);
+            // A day and a weekday both named: either will do.
+            if (!months.At.Contains(day.Month) || !(days.Any || weekdays.Any ? date && weekday : date || weekday)) continue;
+            foreach (var hour in hours.At)
+            {
+                foreach (var minute in minutes.At)
+                {
+                    if (day.AddMinutes(hour * 60 + minute) is var at && at > after) return at;
+                }
+            }
+        }
+        return null;
+    }
+
     private static Allowed[]? Read(string text)
     {
         var parts = Named.GetValueOrDefault(text, text).ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

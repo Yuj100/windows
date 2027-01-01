@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Servera.Core.Backups;
 using Servera.Core.Data;
 
 namespace Servera.Core.Model;
@@ -123,9 +124,11 @@ public sealed record CanvasService(
 
 /// <param name="Slug">Its name in addresses.</param>
 /// <param name="StandbyOf">The database it follows.</param>
-public sealed record Service(Guid Id, string Name, string Kind, string? Template, string? Icon, double? CanvasX, double? CanvasY, string? Slug = null, Guid? StandbyOf = null);
+/// <param name="Database">What it can do as a database.</param>
+public sealed record Service(
+    Guid Id, string Name, string Kind, string? Template, string? Icon, double? CanvasX, double? CanvasY, string? Slug = null, Guid? StandbyOf = null, DataEngine? Database = null);
 
-public sealed record ServiceConfig(ServiceSource? Source, ServiceDeploy? Deploy = null, ServiceNetworking? Networking = null);
+public sealed record ServiceConfig(ServiceSource? Source, ServiceDeploy? Deploy = null, ServiceNetworking? Networking = null, BackupRules? Backup = null);
 
 /// <param name="Scale">Between how many instances a function goes.</param>
 /// <param name="StartArgs">A program and its arguments, run without a shell, in place of a command (ADR 0132).</param>
@@ -248,4 +251,8 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(RowsPage))]
 [JsonSerializable(typeof(KeysPage))]
 [JsonSerializable(typeof(KeyDetail))]
+[JsonSerializable(typeof(IReadOnlyList<KeptBackup>))]
+[JsonSerializable(typeof(RecoveryState))]
+[JsonSerializable(typeof(IReadOnlyList<RestoreTest>))]
+[JsonSerializable(typeof(IReadOnlyList<BackupServer>))]
 public sealed partial class Answers : JsonSerializerContext;
