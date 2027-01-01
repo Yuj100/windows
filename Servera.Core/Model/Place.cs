@@ -1,5 +1,6 @@
 using System.Globalization;
 using Servera.Core.Log;
+using Servera.Core.Settings;
 
 namespace Servera.Core.Model;
 
@@ -37,7 +38,7 @@ public sealed record Place(
     HomePlace Home = HomePlace.Projects, Guid? Project = null, Guid? Environment = null, ProjectPlace ProjectPlace = ProjectPlace.Services,
     Guid? Service = null, ServicePlace ServicePlace = ServicePlace.Overview, Guid? Deployment = null)
 {
-    /// <summary>What a page of lines or of a database was asked to show, and which page that is.</summary>
+    /// <summary>What a page of lines, of a database or of settings was asked to show, and which page that is.</summary>
     private (string Page, object At)? _asked;
 
     private string Here => $"{Service ?? Project}/{(Service == null ? $"{ProjectPlace}" : $"{ServicePlace}")}";
@@ -48,8 +49,12 @@ public sealed record Place(
     /// <summary>The same for the page of a database.</summary>
     public DataPlace Data => _asked is var (page, at) && page == Here && at is DataPlace data ? data : new();
 
+    /// <summary>The same for a page of settings.</summary>
+    public SettingPlace Setting => _asked is var (page, at) && page == Here && at is SettingPlace setting ? setting : new();
+
     /// <summary>The page in view shows this.</summary>
     public Place Ask(LogPlace at) => this with { _asked = at == new LogPlace() ? null : (Here, at) };
+    public Place Lead(SettingPlace at) => this with { _asked = at == new SettingPlace() ? null : (Here, at) };
     public Place Open(DataPlace at) => this with { _asked = at == new DataPlace() ? null : (Here, at) };
 
     /// <summary>
@@ -108,7 +113,7 @@ public sealed record Place(
                 if ((Id(uri, "service") ?? called?.Preview?.FirstOrDefault(one => one.Name == name)?.Id) is not { } service) return place;
                 var tab = Named(Value(uri, "tab")) ?? (Value(uri, "deployment") != null ? ServicePlace.Deployments : Value(uri, "section") != null ? ServicePlace.Settings : ServicePlace.Overview);
                 var there = place with { Service = service, ServicePlace = tab, Deployment = tab == ServicePlace.Deployments ? Id(uri, "deployment") : null };
-                return tab switch { ServicePlace.Logs => there.Ask(Lines(uri, service: true)), ServicePlace.Data => there.Open(Held(uri)), _ => there };
+                return tab switch { ServicePlace.Logs => there.Ask(Lines(uri, service: true)), ServicePlace.Data => there.Open(Held(uri)), ServicePlace.Settings => there.Lead(new(Value(uri, "section"), Value(uri, "target"))), _ => there };
             case "servers" or "nodes": return new(HomePlace.Servers);
             case "settings" or "agents": return new(HomePlace.Settings);
             default: return null;

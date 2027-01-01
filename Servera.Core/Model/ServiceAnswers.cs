@@ -32,7 +32,12 @@ public sealed record HttpMetrics(IReadOnlyList<HttpPoint>? Points)
 public sealed record HttpPoint(DateTimeOffset Ts, double Requests);
 
 /// <summary>A way in for what is not HTTP: <c>GET /services/{id}/tcp-proxies</c>.</summary>
-public sealed record TcpProxy(string Domain, int PublicPort, int ApplicationPort);
+/// <param name="Protocol">What a database speaks there; nothing for a plain port.</param>
+public sealed record TcpProxy(string Domain, int PublicPort, int ApplicationPort, string? Protocol = null, bool? RequireTls = null)
+{
+    [JsonIgnore]
+    public string Address => $"{Domain}:{PublicPort}";
+}
 
 /// <summary>The runs of a scheduled job, the newest first: <c>GET /services/{id}/cron-runs</c>.</summary>
 public sealed record CronRuns(IReadOnlyList<CronRun>? Runs, DateTimeOffset? NextRunAt);

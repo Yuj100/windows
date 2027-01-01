@@ -122,7 +122,7 @@ internal sealed partial class DeploymentList(OpenService open, Route route) : Se
         {
             var source = !string.IsNullOrEmpty(open.Item.Config?.Source?.Type);
             pane.Add(new Row(source ? "Not deployed yet" : "Nothing to deploy yet"));
-            if (!source) pane.Add(Row.More("Choose Source", () => route.Go(route.Place.In(ServicePlace.Settings))));
+            if (!source) pane.Add(Row.More("Choose Source", () => route.Go(route.Place.In(ServicePlace.Settings).Lead(new("source")))));
             return;
         }
         var (alike, broken) = (DeploymentWords.Alike(_all), DeployProblem.Unmended(_all, open.Item)?.Id);

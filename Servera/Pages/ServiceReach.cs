@@ -9,7 +9,8 @@ using Windows.System;
 namespace Servera.Pages;
 
 /// <summary>Its addresses, each to open and to copy. The private one is there only where nothing is public.</summary>
-internal sealed partial class ServiceReach(OpenService open, Action settings) : ServicePart
+/// <param name="settings">Leads to the settings of a domain.</param>
+internal sealed partial class ServiceReach(OpenService open, Action<string> settings) : ServicePart
 {
     private const int First = 3;
     private readonly CanvasService _item = open.Item;
@@ -46,24 +47,19 @@ internal sealed partial class ServiceReach(OpenService open, Action settings) : 
         FrameworkElement name = HostName(domain.Hostname);
         if (domain.Opens)
         {
-            var text = (TextBlock)name;
             var arrow = Icons.Drawn(Icons.ArrowUpRight, 16, Inks.Of("fg-subtle", Ground.Pane));
             arrow.Margin = new(5, 0, 0, 0);
             Grid.SetColumn(arrow, 1);
             // The arrow follows the name, and stays in sight where that is long.
-            var both = new Grid { MinHeight = 32, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { text, arrow } };
-            var button = new Button { Content = both, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(8), FocusVisualMargin = new(-8, 0, -8, 0) }.Bare().Named($"Open {domain.Hostname}");
-            button.PointerEntered += (_, _) => text.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-            button.PointerExited += (_, _) => text.TextDecorations = Windows.UI.Text.TextDecorations.None;
-            button.Click += async (_, _) => await Launcher.LaunchUriAsync(domain.Url);
-            name = button;
+            var both = new Grid { MinHeight = 32, ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } }, Children = { name, arrow } };
+            name = Opens((TextBlock)name, both, $"Open {domain.Hostname}", domain.Url);
         }
         Button? way = null;
         if (domain.Word is { } word)
         {
             var says = Text.Say(word.Label, Wide ? "body" : "caption", Inks.Words(word.Tone), on: Ground.Pane);
             way = new Button { Content = says, HorizontalAlignment = HorizontalAlignment.Left }.Bare().Named($"{word.Label}, Settings");
-            way.Click += (_, _) => settings();
+            way.Click += (_, _) => settings(domain.Hostname);
         }
         return Line(name, way, Parts.Copy(domain.Hostname, $"Copy {domain.Hostname}", Ground.Pane), Wide);
     }
@@ -75,7 +71,17 @@ internal sealed partial class ServiceReach(OpenService open, Action settings) : 
         return Line(HostName(address), to, Parts.Copy(address, $"Copy {address}", Ground.Pane), Wide);
     }
 
-    private static TextBlock HostName(string host)
+    /// <summary>A name that opens in the browser, underlined while it is pointed at.</summary>
+    public static Button Opens(TextBlock name, FrameworkElement shown, string said, Uri url)
+    {
+        var button = new Button { Content = shown, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(8), FocusVisualMargin = new(-8, 0, -8, 0) }.Bare().Named(said);
+        button.PointerEntered += (_, _) => name.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
+        button.PointerExited += (_, _) => name.TextDecorations = Windows.UI.Text.TextDecorations.None;
+        button.Click += async (_, _) => await Launcher.LaunchUriAsync(url);
+        return button;
+    }
+
+    public static TextBlock HostName(string host)
     {
         var name = Text.Say(host.Breaking(), weight: FontWeights.Medium, on: Ground.Pane).Named(host);
         name.TextWrapping = TextWrapping.Wrap;

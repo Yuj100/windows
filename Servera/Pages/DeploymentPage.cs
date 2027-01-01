@@ -259,7 +259,7 @@ internal sealed partial class DeploymentPage : UserControl
 
     private Action? Way(Deployment one, Fix fix) => fix.Kind switch
     {
-        FixKind.Place => () => _route.Go(_route.Place.In(fix.Place)),
+        FixKind.Place => () => _route.Go(_route.Place.In(fix.Place) is var to && fix.Place == ServicePlace.Settings ? to.Lead(new(fix.Section, fix.Target)) : to),
         FixKind.Servers => () => _route.Home(HomePlace.Servers),
         FixKind.Sources or FixKind.Updates => () => _route.Home(HomePlace.Settings),
         FixKind.Checks when one.ChecksUrl is { } url => async () => await Launcher.LaunchUriAsync(url),

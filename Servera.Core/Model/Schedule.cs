@@ -39,6 +39,26 @@ public static class Schedule
         ["@annually"] = "0 0 1 1 *",
     };
 
+    /// <summary>The ones people choose most.</summary>
+    private static readonly Dictionary<string, string> Chosen = new()
+    {
+        ["*/15 * * * *"] = "Every 15 minutes",
+        ["0 * * * *"] = "Hourly",
+        ["0 3 * * *"] = "Daily at 03:00 UTC",
+        ["0 3 * * 1"] = "Weekly",
+    };
+
+    /// <summary>The name of a common one.</summary>
+    public static string? Common(string schedule) => Chosen.GetValueOrDefault(schedule.Trim());
+
+    /// <summary>That, or the words for one's own; null for one that has none and is told as it is written.</summary>
+    public static string? Said(string schedule)
+    {
+        if (Common(schedule) is { } name) return name;
+        var words = Words(schedule);
+        return schedule.Trim() == "" || words.StartsWith(schedule.Trim(), StringComparison.Ordinal) ? null : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
     /// <summary>"every 15 minutes", "Mondays at 03:00 UTC". One that has no short words is itself.</summary>
     public static string Words(string schedule)
     {

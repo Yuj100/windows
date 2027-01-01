@@ -64,6 +64,7 @@ internal static partial class Text
             CodeKind.String => "syntax-string",
             CodeKind.Number => "syntax-number",
             CodeKind.Literal or CodeKind.Heading => "syntax-literal",
+            CodeKind.Variable => "warning",
             _ => "fg-subtle",
         };
     }

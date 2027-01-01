@@ -38,9 +38,12 @@ public sealed record ExtensionVariable(string Key, string Extension, Guid Extens
 /// <param name="Sealed">Those: the sealed ones, and the ones that lead to one.</param>
 /// <param name="Warnings">What the server could not follow, in its words.</param>
 /// <param name="Provided">The names of those that Servera gives to it.</param>
+/// <param name="Public">The names of those a page may show. An installation from before ADR 0105, which opens no pages, has no list.</param>
+/// <param name="Port">Where Servera asks it.</param>
 public sealed record ServiceVariables(
     IReadOnlyList<ListedVariable> Variables, IReadOnlyDictionary<string, string>? Resolved = null, IReadOnlyList<string>? Sealed = null,
-    IReadOnlyList<string>? Warnings = null, IReadOnlyList<string>? Provided = null, IReadOnlyList<ExtensionVariable>? Extensions = null);
+    IReadOnlyList<string>? Warnings = null, IReadOnlyList<string>? Provided = null, IReadOnlyList<ExtensionVariable>? Extensions = null,
+    IReadOnlyList<string>? Public = null, int? Port = null);
 
 /// <summary>What waits for a deployment: <c>GET /services/{id}/changes</c>.</summary>
 /// <param name="VariablesRestorable">What runs still has those that were deleted, so they can be put back.</param>

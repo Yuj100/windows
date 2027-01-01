@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Servera.Core.Backups;
 using Servera.Core.Data;
+using Servera.Core.Settings;
 using Servera.Core.Variables;
 
 namespace Servera.Core.Model;
@@ -129,7 +131,24 @@ public sealed record CanvasService(
 public sealed record Service(
     Guid Id, string Name, string Kind, string? Template, string? Icon, double? CanvasX, double? CanvasY, string? Slug = null, Guid? StandbyOf = null, DataEngine? Database = null);
 
-public sealed record ServiceConfig(ServiceSource? Source, ServiceDeploy? Deploy = null, ServiceNetworking? Networking = null, BackupRules? Backup = null);
+public sealed record ServiceConfig(ServiceSource? Source, ServiceDeploy? Deploy = null, ServiceNetworking? Networking = null, BackupRules? Backup = null)
+{
+    /// <summary>All of them, also those that are not read here: only of a deployment.</summary>
+    [JsonIgnore]
+    public JsonElement? All { get; init; }
+}
+
+/// <summary>Reads settings and keeps them whole beside that.</summary>
+internal sealed class WholeConfig : JsonConverter<ServiceConfig>
+{
+    public override ServiceConfig? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        var all = JsonElement.ParseValue(ref reader);
+        return all.Deserialize(Answers.Default.ServiceConfig) is { } read ? read with { All = all } : null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, ServiceConfig value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value, Answers.Default.ServiceConfig);
+}
 
 /// <param name="Scale">Between how many instances a function goes.</param>
 /// <param name="StartArgs">A program and its arguments, run without a shell, in place of a command (ADR 0132).</param>
@@ -169,7 +188,11 @@ public sealed record ServiceState(string Is, string? Doing, bool? LastFailed, bo
     public Word Word => Doing is { Length: > 0 } doing ? Words.Deployment(doing) : Words.Service(Is);
 }
 
-public sealed record Domain(string Hostname, string? Kind, DomainDns? Dns)
+/// <param name="Protected">Only for the project's team.</param>
+/// <param name="Records">What to make where its DNS is.</param>
+/// <param name="Cloudflare">Servera made its record there.</param>
+public sealed record Domain(
+    string Hostname, string? Kind, DomainDns? Dns, int? TargetPort = null, bool? Protected = null, VisitorLimit? RateLimit = null, IReadOnlyList<DnsRecord>? Records = null, DomainInCloudflare? Cloudflare = null)
 {
     [JsonIgnore]
     public bool Serves => Dns?.State is "live" or "local" or "proxied";
@@ -196,14 +219,31 @@ public sealed record Domain(string Hostname, string? Kind, DomainDns? Dns)
     };
 }
 
-/// <param name="Provider">Where the name points when it is not here.</param>
-public sealed record DomainDns(string? State, string? Provider = null);
+/// <summary>How often one visitor may ask (ADR 0063).</summary>
+public sealed record VisitorLimit(int Requests, int WindowSeconds);
 
-public sealed record Volume(Guid? Id, string? Name, string? MountPath);
+public sealed record DnsRecord(string Type, string Name, string Value);
+
+/// <param name="Proxy">Its proxy was on before, and goes back on once the domain is live.</param>
+/// <param name="ProxyTrouble">Why it is not, though the domain is live.</param>
+/// <param name="ProxyHeld">It went off again because nobody was served through it, and stays off until a person turns it on.</param>
+public sealed record DomainInCloudflare(DateTimeOffset? AppliedAt = null, IReadOnlyList<CloudflareRecord>? Created = null, bool? Proxy = null, string? ProxyTrouble = null, bool? ProxyHeld = null);
+
+public sealed record CloudflareRecord(bool Proxied);
+
+/// <param name="Provider">Where the name points when it is not here.</param>
+/// <param name="DnsHost">Who keeps its records.</param>
+/// <param name="Found">What a lookup found there.</param>
+public sealed record DomainDns(
+    string? State, string? Provider = null, string? Detail = null, IReadOnlyList<string>? Found = null, DateTimeOffset? CheckedAt = null, DateTimeOffset? CertExpiresAt = null, string? DnsHost = null);
+
+/// <param name="NodeId">The server it is on: none before something was deployed with it.</param>
+public sealed record Volume(Guid? Id, string? Name, string? MountPath, Guid? NodeId = null, double? UsedBytes = null);
 
 /// <summary>What works but needs a person.</summary>
 /// <param name="Tab">The place of the service it is mended in.</param>
-public sealed record Attention(string Title, bool? Broken, bool? Idea, string? Kind = null, string? Detail = null, string? Tab = null, string? Section = null)
+/// <param name="Section">The part of its settings, and <paramref name="Target"/> the one of them: a path in its config, or a domain.</param>
+public sealed record Attention(string Title, bool? Broken, bool? Idea, string? Kind = null, string? Detail = null, string? Tab = null, string? Section = null, string? Target = null)
 {
     /// <summary>Where it is mended, in words.</summary>
     [JsonIgnore]
@@ -227,7 +267,7 @@ public sealed record Observed(IReadOnlyList<ObservedLine>? Series);
 
 public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 
-[JsonSourceGenerationOptions(System.Text.Json.JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Canvas))]
 [JsonSerializable(typeof(Observed))]
 [JsonSerializable(typeof(IReadOnlyList<ProjectSummary>))]
@@ -259,4 +299,16 @@ public sealed record ObservedLine(string Id, IReadOnlyList<double?>? Values);
 [JsonSerializable(typeof(WaitingVariables))]
 [JsonSerializable(typeof(References))]
 [JsonSerializable(typeof(DeletedThings))]
+[JsonSerializable(typeof(ServiceConfig))]
+[JsonSerializable(typeof(IReadOnlyList<Domain>))]
+[JsonSerializable(typeof(IReadOnlyList<ServerName>))]
+[JsonSerializable(typeof(IReadOnlyList<Runtime>))]
+[JsonSerializable(typeof(IReadOnlyList<NewerImage>))]
+[JsonSerializable(typeof(IReadOnlyList<Logo>))]
+[JsonSerializable(typeof(Registries))]
+[JsonSerializable(typeof(AlertList))]
+[JsonSerializable(typeof(DatabaseVersion))]
+[JsonSerializable(typeof(IReadOnlyList<DatabaseExtension>))]
+[JsonSerializable(typeof(PasswordReset))]
+[JsonSerializable(typeof(Standby))]
 public sealed partial class Answers : JsonSerializerContext;

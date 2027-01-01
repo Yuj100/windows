@@ -159,7 +159,7 @@ few thousand, which is all the edges remember. New ones are asked for every thre
   lies a button that nobody sees (`Servera/Map/MapKeys.cs`), for the keys and for a screen reader: Tab as they are read, the
   arrows by where they stand, Enter opens.
 - **A service's page** (`Servera/Pages/ServicePage.cs`) is made of parts, a `ServicePart` each, that ask for what they show.
-  Overview, Data, Code, Deployments, Logs, Backups and Variables are here; the other words lead to an `EmptyPage` until their pages are.
+  The other words in the bar have a page of their own each. Only those of a bucket still lead to an `EmptyPage`.
 - **A log** (`Servera/Log/LogView.cs`) is drawn with Win2D: only the lines in sight, so thousands of them scroll like ten. Where each
   one stands, what is marked and what is copied are rules without a window (`Servera.Core/Log/LogLayout.cs`). A page that shows one calls
   `Close` when it is left: the canvas and whoever listens to it hold each other, and would never be let go. A canvas never lets go of the
@@ -175,6 +175,10 @@ few thousand, which is all the edges remember. New ones are asked for every thre
   around them are asked for. Where a column stands and where a key leads are rules without a window (`Servera.Core/Data/GridLayout.cs`).
   Windows loses the place of what it draws beyond some 16 million points, so a grid ends after 300,000 rows; an order or a condition
   leads to the others.
+- **The settings of a service** (`Servera/Pages/SettingsPage.cs`) are only read until someone can sign in, so they are what anyone sees
+  who may only look. Which rows there are and what each says are rules without a window (`Servera.Core/Settings`): a `SettingLine` is
+  one row, and `SettingRow` draws it. What is saved and not deployed yet has a blue dot. An address may lead to one of them
+  (`section` and `target`, as in the dashboard): it is brought into view and lit for a moment.
 - **Several windows**, and any project or service in one of its own. Each comes back where it was. After the last one is
   closed the app stays in the tray.
 - **Links.** Register `servera:`. The app runs once: a second start hands its link to the first. Every place has an address:

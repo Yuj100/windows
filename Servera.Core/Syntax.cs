@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Servera.Core;
 
 /// <summary>What a part of code is.</summary>
-public enum CodeKind { Key, String, Number, Literal, Comment, Punct, Heading }
+public enum CodeKind { Key, String, Number, Literal, Comment, Punct, Heading, Variable }
 
 /// <summary>A stretch of a text that has a colour.</summary>
 public readonly record struct CodePart(int Start, int Length, CodeKind Kind)

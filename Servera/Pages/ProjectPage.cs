@@ -65,7 +65,7 @@ internal sealed partial class ProjectPage : UserControl
     /// <summary>What is in view is asked for once more.</summary>
     public void Refresh()
     {
-        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), BackupsPage kept => kept.Load(), VariablesPage variables => variables.Load(), _ => Task.CompletedTask };
+        foreach (var page in _approach.Pages) _ = page switch { ServicePage one => one.Load(), DeploymentsPage all => all.Load(), DeploymentPage one => one.Load(), LinesPage lines => lines.Load(), CodePage code => code.Load(), DataPage data => data.Load(), BackupsPage kept => kept.Load(), VariablesPage variables => variables.Load(), SettingsPage settings => settings.Load(), _ => Task.CompletedTask };
     }
 
     /// <param name="atOnce">It opens there, without the way to it.</param>
@@ -106,11 +106,12 @@ internal sealed partial class ProjectPage : UserControl
         {
             (view.Pages.Page as LinesPage)?.Show(log);
             (view.Pages.Page as DataPage)?.Show(place.Data);
+            (view.Pages.Page as SettingsPage)?.Lead(place.Setting);
             return;
         }
         // The ground begins to open at once, whatever there is to do for the page.
         if (view.Pages.Page == null && !atOnce) await Motion.Seen();
-        var page = await Page(item, at, deployment, log, place.Data);
+        var page = await Page(item, at, deployment, log, place);
         // Someone went on before it was there.
         if (step != _step) { (page as DeploymentPage)?.Leave(); (page as LinesPage)?.Leave(); (page as DataPage)?.Leave(); return; }
         var was = _front;
@@ -122,7 +123,7 @@ internal sealed partial class ProjectPage : UserControl
         if (page is DeploymentsPage all && was is { Deployment: { } left } && was.Value.Service == id) { all.UpdateLayout(); all.Take(left); }
     }
 
-    private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at, Guid? deployment, LogPlace log, DataPlace held)
+    private async Task<FrameworkElement> Page(CanvasService? item, ServicePlace at, Guid? deployment, LogPlace log, Place place)
     {
         if (item == null) return new EmptyPage("This service is not here", "It was deleted, or it runs in another environment.", ("Back to the Project", _route.Farther));
         if (at == ServicePlace.Deployments)
@@ -155,7 +156,7 @@ internal sealed partial class ProjectPage : UserControl
         }
         if (at == ServicePlace.Data)
         {
-            var data = new DataPage(new(_installation, _project, item), _route, held);
+            var data = new DataPage(new(_installation, _project, item), _route, place.Data);
             await Task.WhenAny(data.Load(), Task.Delay(200));
             return data;
         }
@@ -170,6 +171,13 @@ internal sealed partial class ProjectPage : UserControl
             var variables = new VariablesPage(new(_installation, _project, item));
             await Task.WhenAny(variables.Load(), Task.Delay(200));
             return variables;
+        }
+        if (at == ServicePlace.Settings && item.Service.Kind != "bucket")
+        {
+            var settings = new SettingsPage(new(_installation, _project, item), _route);
+            settings.Lead(place.Setting);
+            await Task.WhenAny(settings.Load(), Task.Delay(200));
+            return settings;
         }
         // A bucket's says other things.
         if (at != ServicePlace.Overview || item.Service.Kind == "bucket") return EmptyPage.Coming(at.ToString());

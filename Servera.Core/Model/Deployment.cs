@@ -11,11 +11,12 @@ namespace Servera.Core.Model;
 /// <param name="Check">What was seen when its pages were opened beside those of the version before.</param>
 /// <param name="Config">The settings it was deployed with.</param>
 /// <param name="NodeId">The server it is on.</param>
+/// <param name="ReplicaNodes">Those its replicas are on, where they are spread.</param>
 public sealed record Deployment(
     Guid Id, string Status, DateTimeOffset CreatedAt, string? StatusDetail = null, string? Trigger = null, Guid? TriggeredBy = null,
     DeploymentSource? Source = null, string? Image = null, string? ChangeMessage = null, DeploymentChanges? Changes = null, DeploymentCheck? Check = null,
-    ServiceConfig? Config = null, DateTimeOffset? UpdatedAt = null, DateTimeOffset? BuildStartedAt = null, DateTimeOffset? BuildFinishedAt = null,
-    DateTimeOffset? StartedAt = null, DateTimeOffset? FinishedAt = null, DateTimeOffset? LiveAt = null, Guid? NodeId = null)
+    [property: JsonConverter(typeof(WholeConfig))] ServiceConfig? Config = null, DateTimeOffset? UpdatedAt = null, DateTimeOffset? BuildStartedAt = null, DateTimeOffset? BuildFinishedAt = null,
+    DateTimeOffset? StartedAt = null, DateTimeOffset? FinishedAt = null, DateTimeOffset? LiveAt = null, Guid? NodeId = null, IReadOnlyList<Guid>? ReplicaNodes = null)
 {
     /// <summary>It is on its way.</summary>
     [JsonIgnore]
@@ -29,7 +30,7 @@ public sealed record OneDeployment(Deployment Deployment);
 /// <param name="PutBack">The older deployment this one puts back.</param>
 /// <param name="Release">The release: line of its Procfile, which runs before it starts.</param>
 public sealed record DeploymentSource(
-    string? Upload = null, string? Repo = null, string? Branch = null, string? Commit = null, string? Message = null, string? AuthorName = null, string? Image = null, Guid? PutBack = null, string? Release = null);
+    string? Upload = null, string? Repo = null, string? Branch = null, string? Commit = null, string? Message = null, string? AuthorName = null, string? Image = null, Guid? PutBack = null, string? Release = null, string? Digest = null);
 
 /// <param name="Code">Another commit, folder, function's code or build of the image.</param>
 /// <param name="Variables">Only for who may read variables.</param>

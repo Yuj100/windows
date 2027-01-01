@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Servera.Core;
 using Servera.Core.Frame;
 using Servera.Core.Model;
+using Servera.Core.Settings;
 using Servera.Look;
 
 namespace Servera.Pages;
@@ -27,7 +28,7 @@ internal sealed partial class ServicePage : UserControl
         _head = new(item.Condition.Word);
         var groups = new StackPanel { Spacing = 40, Children = { _head } };
         if (Needs(route, item) is { Children.Count: > 0 } needs) groups.Children.Add(needs);
-        var reach = new ServiceReach(open, () => route.Go(route.Place.In(ServicePlace.Settings)));
+        var reach = new ServiceReach(open, domain => route.Go(route.Place.In(ServicePlace.Settings).Lead(new("networking", domain))));
         _parts.Add(item.Service.Kind == "database" ? new ConnectionString(open, reach) : reach);
         // Nothing measures the runs of a scheduled job.
         if (item.Schedule != null) _parts.Add(new ServiceRuns(open));
@@ -72,11 +73,11 @@ internal sealed partial class ServicePage : UserControl
         }
         foreach (var one in item.Needs)
         {
-            pane.Add(new Row(one.Title, one.Idea == true ? null : Parts.Dot(Tone.Warning), one.Detail, value: one.Where, open: () => Go(one.Place)));
+            pane.Add(new Row(one.Title, one.Idea == true ? null : Parts.Dot(Tone.Warning), one.Detail, value: one.Where, open: () => Go(one.Place, new(one.Section, one.Target))));
         }
         return pane;
 
-        void Go(ServicePlace at) => route.Go(route.Place.In(at));
+        void Go(ServicePlace at, SettingPlace? to = null) => route.Go(at == ServicePlace.Settings ? route.Place.In(at).Lead(to ?? new()) : route.Place.In(at));
     }
 
     /// <summary>Only the replicas that are not well, while the others keep it online.</summary>

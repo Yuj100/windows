@@ -36,6 +36,56 @@ public class SyntaxTests
         Assert.Empty(Output("<3 from the build"));
     }
 
+    private static string[] Of(CodeLanguage language, string text) => Said(text, Syntax.Of(language, text));
+
+    [Fact]
+    public void ReadsACommandAsAShellDoes()
+    {
+        (string Text, string[] Parts)[] cases =
+        [
+            ("sudo npm run build --mode=prod && PORT=80 node \"my app.js\"", ["key:sudo", "key:npm", "literal:--mode", "punct:=", "punct:&&", "literal:PORT", "punct:=", "number:80", "key:node", "string:\"my app.js\""]),
+            ("curl -fsS http://localhost:3000/health", ["key:curl", "literal:-fsS", "key:http", "punct:://", "punct::", "number:3000"]),
+            ("echo $HOME/a#b # note", ["key:echo", "variable:$HOME", "comment:# note"]),
+            ("a \\\n  b\nc", ["key:a", "key:c"]),
+            ("a && \\\n  b", ["key:a", "punct:&&", "key:b"]),
+            ("A=x \\\r\n  b \\\n--c", ["literal:A", "punct:=", "key:b", "literal:--c"]),
+            ("node a.js > log 2>&1", ["key:node", "punct:>", "number:2", "punct:>&", "number:1"]),
+            ("sudo -u www-data -E php artisan", ["key:sudo", "literal:-u", "literal:-E", "key:php"]),
+            ("sudo -u \"$U\" php", ["key:sudo", "literal:-u", "string:\"$U\"", "key:php"]),
+            ("env -i A=1 node", ["key:env", "literal:-i", "literal:A", "punct:=", "number:1", "key:node"]),
+            ("--port 80 -v", ["literal:--port", "number:80", "literal:-v"]),
+            ("time -f %e make -j4; exec -a web node", ["key:time", "literal:-f", "key:make", "literal:-j4", "punct:;", "key:exec", "literal:-a", "key:node"]),
+            ("echo \"to ${NAME}!\" '${NAME}'", ["key:echo", "string:\"to ", "variable:${NAME}", "string:!\"", "string:'${NAME}'"]),
+            ("serve --port ${{PORT}} a\"b\"c", ["key:serve", "literal:--port", "punct:${{", "number:PORT", "punct:}}", "string:\"b\""]),
+            ("if test -f x; then sleep 1; fi", ["key:if", "key:test", "literal:-f", "punct:;", "key:then", "key:sleep", "number:1", "punct:;", "key:fi"]),
+            // What goes on right after a quote is still the same word.
+            ("A=\"b\"c run", ["literal:A", "punct:=", "string:\"b\"", "key:run"]),
+            ("echo \"a\"#b", ["key:echo", "string:\"a\""]),
+            ("echo \"a\"-b", ["key:echo", "string:\"a\""]),
+            ("echo A=b --c", ["key:echo", "literal:--c"]),
+            ("echo ${{X} ${X}}", ["key:echo", "variable:${{X}", "variable:${X}}"]),
+            ("", []),
+        ];
+        foreach (var (text, parts) in cases) Assert.Equal(parts, Of(CodeLanguage.Shell, text));
+    }
+
+    [Fact]
+    public void ReadsTheRestOfWhatIsTypedIntoSettings()
+    {
+        Assert.Equal(["key:X-Key", "punct::", "number:1", "key:X-Team", "punct::"], Of(CodeLanguage.Headers, "X-Key: 1\r\nX-Team: shop"));
+        Assert.Equal(Of(CodeLanguage.Headers, "X-Key: 1\nX-Team: shop"), Of(CodeLanguage.Headers, "X-Key: 1\r\nX-Team: shop"));
+        Assert.Equal(["key:Authorization", "punct::", "punct:${{", "number:TOKEN", "punct:}}"], Of(CodeLanguage.Headers, "Authorization: Bearer ${{TOKEN}}"));
+        Assert.Equal(["key:https", "punct:://${{", "number:HOST", "punct:}}", "punct:?", "literal:q", "punct:="], Of(CodeLanguage.Value, "https://${{HOST}}/jobs?q=1"));
+        Assert.Equal(["punct:{", "key:\"to\"", "punct::", "string:\"", "punct:${{", "number:TO", "punct:}}", "string:\"", "punct:}"], Of(CodeLanguage.Value, "{\"to\": \"${{TO}}\"}"));
+        Assert.Empty(Of(CodeLanguage.None, "a=1"));
+        foreach (var part in new[] { "a", " ", "\\", "\\\n", "'", "\"", "$", "${", "${{", "}", "#", "-a ", "a=", "|", "sudo -u ", ":", "a:" })
+        {
+            var watch = Stopwatch.StartNew();
+            foreach (var language in new[] { CodeLanguage.Shell, CodeLanguage.Headers, CodeLanguage.Value }) Syntax.Of(language, string.Concat(Enumerable.Repeat(part, 50_000 / part.Length)));
+            Assert.True(watch.ElapsedMilliseconds < 3000, part);
+        }
+    }
+
     private static string[] Value(string text) => Said(text, Syntax.Value(text));
 
     [Fact]

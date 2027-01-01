@@ -49,13 +49,14 @@ internal sealed partial class Row : UserControl
     /// <param name="aligned">Its value ends where those of rows with an arrow end.</param>
     /// <param name="before">In quiet words before what it is.</param>
     /// <param name="ink">That of the note, where it is neither quiet nor bad.</param>
+    /// <param name="quiet">It is less than the rows around it.</param>
     public Row(string title, FrameworkElement? lead = null, string? note = null, bool bad = false, string? value = null, Action? open = null,
-        Func<UIElement>? folds = null, bool folded = false, Action<bool>? turned = null, bool aligned = false, string? before = null, string? ink = null)
+        Func<UIElement>? folds = null, bool folded = false, Action<bool>? turned = null, bool aligned = false, string? before = null, string? ink = null, bool quiet = false)
     {
         var line = new Grid { MinHeight = Tall, Padding = new(20, 10, 20, 10), ColumnSpacing = 16 };
         if (lead != null) Put(lead, GridLength.Auto);
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        var says = Wrapped(Text.Say(title, "body", weight: FontWeights.Medium, on: Ground.Pane));
+        var says = Wrapped(Text.Say(title, "body", quiet ? "fg-muted" : "fg", weight: FontWeights.Medium, on: Ground.Pane));
         _title = (Run)says.Inlines[^1];
         if (before != null) says.Inlines.Insert(0, new Run { Text = $"{before} ", FontWeight = FontWeights.Normal, Foreground = Inks.Of("fg-muted", Ground.Pane) });
         words.Children.Add(says);
